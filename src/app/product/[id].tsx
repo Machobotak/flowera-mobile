@@ -30,6 +30,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
+import { goToLogin } from '@/auth/login-guard';
 import { useCart } from '@/data/cart/cart-context';
 import type {
   ProductDetailAddon,
@@ -117,6 +118,10 @@ export default function ProductDetailScreen(): React.JSX.Element {
   };
 
   const handleAddToCart = (): void => {
+    if (!user) {
+      goToLogin(`/product/${productId}`);
+      return;
+    }
     if (!addToCart()) return;
     Alert.alert('Masuk Keranjang', 'Produk sudah ditambahkan ke keranjang.', [
       { text: 'Lanjut Belanja', style: 'cancel' },
@@ -126,11 +131,19 @@ export default function ProductDetailScreen(): React.JSX.Element {
 
   const handleBuyNow = (): void => {
     if (!user) {
-      router.push('/login');
+      goToLogin(`/product/${productId}`);
       return;
     }
     if (!addToCart()) return;
     router.push('/checkout');
+  };
+
+  const openCart = (): void => {
+    if (!user) {
+      goToLogin('/cart');
+      return;
+    }
+    router.push('/cart');
   };
 
   return (
@@ -150,7 +163,7 @@ export default function ProductDetailScreen(): React.JSX.Element {
         <TouchableOpacity
           style={styles.iconButton}
           activeOpacity={0.7}
-          onPress={() => router.push('/cart')}
+          onPress={openCart}
           accessibilityLabel="Keranjang">
           <MaterialIcons name="shopping-bag" size={22} color={Colors.onSurface} />
         </TouchableOpacity>

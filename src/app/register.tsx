@@ -5,7 +5,7 @@
  */
 
 import { Image } from 'expo-image';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -41,6 +41,9 @@ interface FieldErrors {
 export default function RegisterScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { register } = useAuth();
+  // Diteruskan dari `/login?redirect=...` supaya setelah daftar + masuk user
+  // tetap kembali ke halaman yang tadi ingin dibuka (mis. keranjang).
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
 
   const [name, setName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -85,7 +88,10 @@ export default function RegisterScreen(): React.JSX.Element {
     try {
       await register({ name, phone_number: phoneNumber, email, password });
       await notifyAccountCreated(name.trim());
-      router.replace({ pathname: '/login', params: { registered: '1' } });
+      router.replace({
+        pathname: '/login',
+        params: redirect ? { registered: '1', redirect } : { registered: '1' },
+      });
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Registrasi gagal');
     } finally {
@@ -189,7 +195,13 @@ export default function RegisterScreen(): React.JSX.Element {
 
             <Text style={styles.footer}>
               Sudah punya akun?{' '}
-              <Link href="/login" style={styles.link}>
+              <Link
+                href={
+                  redirect
+                    ? { pathname: '/login', params: { redirect } }
+                    : '/login'
+                }
+                style={styles.link}>
                 Masuk di sini
               </Link>
             </Text>

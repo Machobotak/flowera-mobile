@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
+import { goToLogin } from '@/auth/login-guard';
 import {
   Colors,
   Fonts,
@@ -48,10 +49,6 @@ export default function CartScreen(): React.JSX.Element {
   };
 
   const goToCheckout = (): void => {
-    if (!user) {
-      router.push('/login');
-      return;
-    }
     if (items.length === 0) return;
     router.push('/checkout');
   };
@@ -72,7 +69,22 @@ export default function CartScreen(): React.JSX.Element {
         </View>
       </View>
 
-      {items.length === 0 ? (
+      {!user ? (
+        <View style={styles.emptyBox}>
+          <MaterialIcons name="lock-outline" size={48} color={Colors.outlineVariant} />
+          <Text style={styles.emptyTitle}>Masuk dulu ya</Text>
+          <Text style={styles.emptyText}>
+            Keranjang hanya tersedia setelah masuk ke akun Flowera, supaya isinya
+            tersimpan di pesananmu.
+          </Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            activeOpacity={0.85}
+            onPress={() => goToLogin('/cart')}>
+            <Text style={styles.primaryButtonLabel}>Masuk / Daftar</Text>
+          </TouchableOpacity>
+        </View>
+      ) : items.length === 0 ? (
         <View style={styles.emptyBox}>
           <MaterialIcons
             name="shopping-bag"
@@ -199,9 +211,7 @@ export default function CartScreen(): React.JSX.Element {
               style={styles.checkoutButton}
               activeOpacity={0.85}
               onPress={goToCheckout}>
-              <Text style={styles.checkoutLabel}>
-                {user ? 'Lanjut ke Checkout' : 'Masuk untuk Checkout'}
-              </Text>
+              <Text style={styles.checkoutLabel}>Lanjut ke Checkout</Text>
               <MaterialIcons
                 name="arrow-forward"
                 size={18}

@@ -24,6 +24,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth/auth-context';
 import FloristCard from '@/components/cards/florist-card';
 import ProductCard from '@/components/cards/product-card';
 import BuyerNavbar from '@/components/layout/navbar/buyer-navbar';
@@ -48,6 +49,36 @@ import { formatRupiah } from '@/utils/format';
 
 const FALLBACK_PRODUCT_IMAGE =
   'https://ui-avatars.com/api/?name=P&background=8c4a5c&color=fff';
+
+/* ──────────────────────────── Welcome ──────────────────────────── */
+
+function firstNameOf(name: string | null | undefined): string {
+  const trimmed = (name ?? '').trim();
+  return trimmed.length === 0 ? '' : trimmed.split(/\s+/)[0];
+}
+
+function WelcomeGreeting() {
+  const { user, isLoading } = useAuth();
+
+  // Selama sesi dipulihkan, jangan render sapaan supaya tidak berkedip
+  // dari sapaan generik ke nama user.
+  if (isLoading) return null;
+
+  const firstName = firstNameOf(user?.name);
+
+  return (
+    <View style={styles.greeting}>
+      <Text style={styles.greetingTitle}>
+        {firstName ? `Halo, ${firstName}!` : 'Halo, Sahabat Flowera!'}
+      </Text>
+      <Text style={styles.greetingSubtitle}>
+        {firstName
+          ? 'Selamat datang kembali. Mau kirim bunga untuk siapa hari ini?'
+          : 'Selamat datang di Flowera. Temukan buket terbaik untuk orang tersayang.'}
+      </Text>
+    </View>
+  );
+}
 
 /* ──────────────────────────── Hero Carousel ──────────────────────────── */
 
@@ -432,6 +463,7 @@ export default function HomeScreen() {
           />
         }
         showsVerticalScrollIndicator={false}>
+        <WelcomeGreeting />
         <HeroCarousel width={contentWidth} />
         <ExploreSection
           contentWidth={contentWidth}
@@ -462,6 +494,23 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     width: '100%',
     maxWidth: MaxContentWidth,
+  },
+
+  /* Welcome */
+  greeting: {
+    gap: Spacing.half,
+  },
+  greetingTitle: {
+    fontFamily: Fonts.headline,
+    fontSize: 22,
+    lineHeight: 28,
+    color: Colors.onSurface,
+  },
+  greetingSubtitle: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.onSurfaceVariant,
   },
 
   /* Hero */

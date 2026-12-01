@@ -2,6 +2,10 @@
  * Screen Login (`/login`) — email + password, submit ke `POST /api/auth/login`
  * lewat `useAuth().login()`. Padanan `app/(auth)/login/page.tsx` web:
  * sukses → redirect ke Home, gagal → pesan ramah dari mapping error API.
+ *
+ * Kalau dibuka dari gerbang fitur ber-akun (mis. keranjang), URL membawa
+ * `?redirect=/cart` sehingga user dikembalikan ke tujuan aslinya
+ * (lihat `src/auth/login-guard.ts`).
  */
 
 import * as Network from 'expo-network';
@@ -21,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FormField from '@/components/auth/form-field';
 import PrimaryButton from '@/components/auth/primary-button';
 import { useAuth } from '@/auth/auth-context';
+import { safeRedirect } from '@/auth/login-guard';
 import { Colors, Fonts, MarginMobile, StackMd } from '@/constants/theme';
 import { validateEmail, validatePassword } from '@/data/auth/validation';
 
@@ -32,7 +37,10 @@ interface FieldErrors {
 export default function LoginScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { login } = useAuth();
-  const { registered } = useLocalSearchParams<{ registered?: string }>();
+  const { registered, redirect } = useLocalSearchParams<{
+    registered?: string;
+    redirect?: string;
+  }>();
   const networkState = Network.useNetworkState();
 
   // `undefined` saat state belum terbaca → anggap online agar tidak berkedip merah.
@@ -68,7 +76,7 @@ export default function LoginScreen(): React.JSX.Element {
     setSubmitting(true);
     try {
       await login({ email, password });
-      router.replace('/');
+      router.replace(safeRedirect(redirect));
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Login gagal');
     } finally {
@@ -169,7 +177,13 @@ export default function LoginScreen(): React.JSX.Element {
 
             <Text style={styles.footer}>
               Belum punya akun?{' '}
-              <Link href="/register" style={styles.link}>
+              <Link
+                href={
+                  redirect
+                    ? { pathname: '/register', params: { redirect } }
+                    : '/register'
+                }
+                style={styles.link}>
                 Daftar sekarang
               </Link>
             </Text>

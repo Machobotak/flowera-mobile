@@ -20,7 +20,9 @@ import {
   Spacing,
 } from '@/constants/theme';
 
+import { useAuth } from '@/auth/auth-context';
 import { useCart } from '@/data/cart/cart-context';
+import { goToLogin } from '@/auth/login-guard';
 
 /**
  * Header beranda versi mobile.
@@ -31,13 +33,24 @@ import { useCart } from '@/data/cart/cart-context';
  * adalah konten versi mobile-nya saja (logo + search + notifikasi),
  * disusun dua baris supaya search bar tetap nyaman dipakai.
  *
- * Bagian auth (avatar, dropdown, tombol Masuk/Daftar) belum diport karena
- * tahap ini masih static/tanpa login.
+ * Bagian auth lengkap (avatar, dropdown) belum diport; navbar ini hanya
+ * membaca `useAuth()` untuk menjaga tombol keranjang tetap butuh login.
  */
 export default function BuyerNavbar() {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const { itemCount } = useCart();
   const [query, setQuery] = React.useState('');
+
+  // Keranjang hanya untuk user yang sudah masuk; tamu diarahkan ke login
+  // sambil membawa tujuan kembali (`?redirect=/cart`).
+  const openCart = (): void => {
+    if (!user) {
+      goToLogin('/cart');
+      return;
+    }
+    router.push('/cart');
+  };
 
   return (
     <View style={[styles.header, { paddingTop: insets.top + Spacing.two }]}>
@@ -53,7 +66,7 @@ export default function BuyerNavbar() {
           <TouchableOpacity
             style={styles.iconButton}
             activeOpacity={0.7}
-            onPress={() => router.push('/cart')}
+            onPress={openCart}
             accessibilityLabel="Keranjang">
             <MaterialIcons
               name="shopping-bag"

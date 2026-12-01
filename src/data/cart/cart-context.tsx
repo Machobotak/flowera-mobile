@@ -6,8 +6,10 @@
  * tab (Home → produk → keranjang → checkout).
  */
 
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
+import { useAuth } from '@/auth/auth-context';
+import { loadCart, saveCart } from '@/data/cart/cart-storage';
 import {
   cartLineTotal,
   type CartAddon,
@@ -65,9 +67,51 @@ export function CartProvider({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [items, setItems] = useState<CartItem[]>([]);
+  const [ownerId, setOwnerId] = useState<number | null>(userId);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Keranjang terikat ke akun: begitu user keluar (atau berganti akun),
+  // tampilan langsung dikosongkan supaya isinya tidak terbawa ke sesi
+  // berikutnya. Pola "reset saat render" dipakai agar tidak memicu render
+  // berantai; isi asli akun tetap tersimpan di AsyncStorage dan dimuat lagi
+  // saat akun itu login kembali.
+  if (ownerId !== userId) {
+    setOwnerId(userId);
+    setItems([]);
+    setHydrated(false);
+  }
+
+  // Muat isi keranjang milik akun yang sedang login.
+  useEffect(() => {
+    if (userId === null) return;
+
+    let cancelled = false;
+    void loadCart(userId).then((stored) => {
+      if (cancelled) return;
+      // Item yang sempat ditambahkan sebelum hidrasi selesai menang.
+      setItems((current) => (current.length > 0 ? current : stored));
+      setHydrated(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // Simpan tiap perubahan ke slot akun tersebut.
+  useEffect(() => {
+    if (!hydrated || userId === null) return;
+    void saveCart(userId, items);
+  }, [hydrated, userId, items]);
 
   const addItem = (input: AddToCartInput): void => {
+    // Jaring pengaman terakhir: tamu tidak boleh punya isi keranjang, walau
+    // pemanggil lupa memeriksa `useAuth()` lebih dulu.
+    if (!user) return;
+
     const quantity = Math.max(1, input.quantity ?? 1);
     const key = buildCartKey(input.productId, input.variantId, input.addons);
 
