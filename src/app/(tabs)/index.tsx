@@ -1,16 +1,16 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, {
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   RefreshControl,
   ScrollView,
@@ -82,7 +82,11 @@ function WelcomeGreeting() {
 
 /* ──────────────────────────── Hero Carousel ──────────────────────────── */
 
-function HeroCarousel({ width }: { width: number }) {
+const HeroCarousel = React.memo(function HeroCarousel({
+  width,
+}: {
+  width: number;
+}) {
   const listRef = useRef<FlatList<HeroSlide>>(null);
   const currentRef = useRef(0);
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -91,16 +95,39 @@ function HeroCarousel({ width }: { width: number }) {
   const height = (width * 3) / 4;
 
   // Auto-advance tiap 15 detik, sama seperti web.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const next = (currentRef.current + 1) % HERO_SLIDES.length;
-      currentRef.current = next;
-      setCurrentSlide(next);
-      listRef.current?.scrollToOffset({ offset: next * width, animated: true });
-    }, 15000);
+  useFocusEffect(
+    useCallback(() => {
+      let timer: ReturnType<typeof setInterval> | null = null;
+      const startTimer = (): void => {
+        if (timer !== null) return;
+        timer = setInterval(() => {
+          const next = (currentRef.current + 1) % HERO_SLIDES.length;
+          currentRef.current = next;
+          setCurrentSlide(next);
+          listRef.current?.scrollToOffset({
+            offset: next * width,
+            animated: true,
+          });
+        }, 15000);
+      };
+      const stopTimer = (): void => {
+        if (timer === null) return;
+        clearInterval(timer);
+        timer = null;
+      };
 
-    return () => clearInterval(timer);
-  }, [width]);
+      if (AppState.currentState === 'active') startTimer();
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') startTimer();
+        else stopTimer();
+      });
+
+      return () => {
+        stopTimer();
+        subscription.remove();
+      };
+    }, [width]),
+  );
 
   // Kalau user menggeser manual, indikator ikut menyesuaikan.
   const onMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -177,7 +204,7 @@ function HeroCarousel({ width }: { width: number }) {
       </View>
     </View>
   );
-}
+});
 
 interface ExploreSectionProps {
   contentWidth: number;
@@ -214,14 +241,25 @@ function ExploreSection({
         : home.products.filter((p) => p.category_id === selectedCategory),
     [home.products, selectedCategory],
   );
-  const displayProducts = (category.products ?? localProducts).filter(
-    (p) => p.name && p.name !== 'Unknown',
+  const displayProducts = useMemo(
+    () =>
+      (category.products ?? localProducts).filter(
+        (p) => p.name && p.name !== 'Unknown',
+      ),
+    [category.products, localProducts],
   );
   const categoryError = selectedCategory === null ? null : category.error;
   const categoryIsLoading = selectedCategory !== null && category.isLoading;
 
   // Dua kolom dengan gutter, dihitung supaya tidak pernah meluber.
   const cardWidth = (contentWidth - Spacing.three) / 2;
+  const productCardStyle = useMemo(() => ({ width: cardWidth }), [cardWidth]);
+  const openProduct = useCallback((productId: number) => {
+    router.push({
+      pathname: '/product/[id]',
+      params: { id: String(productId) },
+    });
+  }, []);
 
   return (
     <View style={styles.explore}>
@@ -361,7 +399,8 @@ function ExploreSection({
             {displayProducts.map((product) => (
               <ProductCard
                 key={product.id}
-                style={{ width: cardWidth }}
+                productId={product.id}
+                style={productCardStyle}
                 name={product.name}
                 florist={product.store?.name || 'Flowera'}
                 price={formatRupiah(product.price)}
@@ -376,12 +415,7 @@ function ExploreSection({
                   product.product_image[0]?.image_url ?? FALLBACK_PRODUCT_IMAGE
                 }
                 imageAlt={product.name}
-                onPress={() =>
-                  router.push({
-                    pathname: '/product/[id]',
-                    params: { id: String(product.id) },
-                  })
-                }
+                onPress={openProduct}
               />
             ))}
           </View>

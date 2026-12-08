@@ -21,11 +21,12 @@ interface ProductCardProps {
   sold: string;
   image: string;
   imageAlt: string;
-  onPress?: () => void;
+  productId: number;
+  onPress?: (productId: number) => void;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function ProductCard({
+const ProductCard = React.memo(function ProductCard({
   name,
   florist,
   price,
@@ -34,6 +35,7 @@ export default function ProductCard({
   sold,
   image,
   imageAlt,
+  productId,
   onPress,
   style,
 }: ProductCardProps) {
@@ -41,7 +43,7 @@ export default function ProductCard({
     <TouchableOpacity
       style={[styles.card, style]}
       activeOpacity={0.85}
-      onPress={onPress}>
+      onPress={() => onPress?.(productId)}>
       {/* Gambar */}
       <View style={styles.imageWrapper}>
         <Image
@@ -97,7 +99,9 @@ export default function ProductCard({
       </View>
     </TouchableOpacity>
   );
-}
+});
+
+export default ProductCard;
 
 const styles = StyleSheet.create({
   card: {

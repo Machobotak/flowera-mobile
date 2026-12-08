@@ -20,7 +20,7 @@ interface FloristCardProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export default function FloristCard({
+const FloristCard = React.memo(function FloristCard({
   name,
   location,
   distance,
@@ -54,7 +54,9 @@ export default function FloristCard({
       </TouchableOpacity>
     </View>
   );
-}
+});
+
+export default FloristCard;
 
 const styles = StyleSheet.create({
   card: {

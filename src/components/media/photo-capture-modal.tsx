@@ -264,13 +264,15 @@ export default function PhotoCaptureModal({
           </View>
         ) : (
           <View style={styles.cameraContainer}>
-            <CameraView
-              key={cameraSession}
-              ref={cameraRef}
-              style={StyleSheet.absoluteFill}
-              facing={facing}
-              onCameraReady={() => setCameraReady(true)}
-            />
+            {visible ? (
+              <CameraView
+                key={cameraSession}
+                ref={cameraRef}
+                style={StyleSheet.absoluteFill}
+                facing={facing}
+                onCameraReady={() => setCameraReady(true)}
+              />
+            ) : null}
 
             <View
               style={[styles.topBar, { paddingTop: insets.top + Spacing.two }]}>
