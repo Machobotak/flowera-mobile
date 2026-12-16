@@ -26,7 +26,7 @@ In the output, you'll find options to open the app in a
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
 ## Integrasi Flowera API (auth)
-URL API: https://github.com/AhmadFahmy021/flowera-api
+URL API: https://github.com/AhmadFahmy021/flowera-api-mobile
 
 
 Register & login app ini memakai backend NestJS `flowera-api` (repo terpisah).
