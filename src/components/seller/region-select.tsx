@@ -29,6 +29,7 @@ import {
   getVillages,
   type Region,
 } from '@/data/regions/regions-api';
+import { devWarn } from '@/utils/logger';
 
 export interface RegionValue {
   provinceId: string;
@@ -130,7 +131,7 @@ export default function RegionSelect({
       .then((data) => {
         if (active) setProvinces(data);
       })
-      .catch((error) => console.warn('[store] gagal memuat provinsi', error))
+      .catch((error) => devWarn('[store] gagal memuat provinsi', error))
       .finally(() => {
         if (active) setLoadingProvinces(false);
       });
@@ -150,7 +151,7 @@ export default function RegionSelect({
         if (active) setCities({ parentId, items: data });
       })
       .catch((error) => {
-        console.warn('[store] gagal memuat kota', error);
+        devWarn('[store] gagal memuat kota', error);
         if (active) setCities({ parentId, items: [] });
       });
 
@@ -169,7 +170,7 @@ export default function RegionSelect({
         if (active) setDistricts({ parentId, items: data });
       })
       .catch((error) => {
-        console.warn('[store] gagal memuat kecamatan', error);
+        devWarn('[store] gagal memuat kecamatan', error);
         if (active) setDistricts({ parentId, items: [] });
       });
 
@@ -188,7 +189,7 @@ export default function RegionSelect({
         if (active) setVillages({ parentId, items: data });
       })
       .catch((error) => {
-        console.warn('[store] gagal memuat kelurahan', error);
+        devWarn('[store] gagal memuat kelurahan', error);
         if (active) setVillages({ parentId, items: [] });
       });
 

@@ -37,6 +37,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
+import { devWarn } from '@/utils/logger';
 
 interface PhotoCaptureModalProps {
   visible: boolean;
@@ -83,7 +84,7 @@ export default function PhotoCaptureModal({
         setCapturedUri(uri);
       }
     } catch (error) {
-      console.warn('[gallery] gagal memilih foto', error);
+      devWarn('[gallery] gagal memilih foto', error);
       Alert.alert('Gagal Membuka Galeri', 'Coba lagi beberapa saat.');
     } finally {
       setIsPicking(false);
@@ -160,7 +161,7 @@ export default function PhotoCaptureModal({
           : photo.uri,
       );
     } catch (error) {
-      console.warn('[camera] gagal mengambil foto', error);
+      devWarn('[camera] gagal mengambil foto', error);
       Alert.alert('Gagal Ambil Foto', 'Kamera belum siap. Coba lagi.');
     } finally {
       setIsCapturing(false);
@@ -177,7 +178,7 @@ export default function PhotoCaptureModal({
       await onCaptured(capturedUri);
       handleClose();
     } catch (error) {
-      console.warn('[camera] gagal memakai foto', error);
+      devWarn('[camera] gagal memakai foto', error);
       Alert.alert(
         'Gagal Memakai Foto',
         error instanceof Error && error.message

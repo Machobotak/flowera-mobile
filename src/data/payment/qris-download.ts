@@ -9,6 +9,8 @@
 import { File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 
+import { devWarn } from '@/utils/logger';
+
 export type QrisDownloadResult = 'saved' | 'denied' | 'failed';
 
 export async function downloadQris(
@@ -30,7 +32,7 @@ export async function downloadQris(
     }
     return 'saved';
   } catch (error) {
-    console.warn('[payment] gagal menyimpan QRIS', error);
+    devWarn('[payment] gagal menyimpan QRIS', error);
     return 'failed';
   }
 }

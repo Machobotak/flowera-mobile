@@ -49,6 +49,7 @@ import {
   detectRegionFromCoordinates,
   type DetectedRegion,
 } from '@/profile/detect-current-region';
+import { devWarn } from '@/utils/logger';
 
 type PickerKind = 'province' | 'city' | 'district' | 'village';
 
@@ -172,7 +173,7 @@ export default function AddressFormModal({
         setLoadingVillages(Boolean(resolved.district));
       })
       .catch((error) => {
-        console.warn('[address] gagal memulihkan ID wilayah', error);
+        devWarn('[address] gagal memulihkan ID wilayah', error);
       })
       .finally(() => {
         if (active) setResolving(false);

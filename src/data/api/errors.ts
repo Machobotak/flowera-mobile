@@ -4,10 +4,13 @@
  * Backend NestJS membalas `{ message, error, statusCode }`; `message`-nya
  * sudah berbahasa Indonesia dan ramah user ("Email sudah terdaftar",
  * "Email atau password salah"), jadi dipakai apa adanya. Detail teknis
- * (AxiosError, status, payload) hanya dicatat ke console untuk debugging.
+ * (AxiosError, status, payload) hanya dicatat ke console saat development
+ * (`devWarn`); build production tidak mencatat apa pun.
  */
 
 import { isAxiosError } from 'axios';
+
+import { devWarn } from '@/utils/logger';
 
 export const GENERIC_ERROR_MESSAGE = 'Terjadi kesalahan. Silakan coba lagi.';
 export const NETWORK_ERROR_MESSAGE =
@@ -71,14 +74,14 @@ export function toUserMessage(
   }
 }
 
-/** Log detail teknis (status + payload backend) untuk keperluan debugging. */
+/** Log detail teknis (status + payload backend) — hanya aktif di development. */
 export function logApiError(scope: string, error: unknown): void {
   if (isAxiosError(error)) {
-    console.warn(`[api] ${scope}`, {
+    devWarn(`[api] ${scope}`, {
       status: error.response?.status,
       data: error.response?.data ?? error.message,
     });
     return;
   }
-  console.warn(`[api] ${scope}`, error);
+  devWarn(`[api] ${scope}`, error);
 }

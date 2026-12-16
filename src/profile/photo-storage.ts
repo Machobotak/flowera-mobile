@@ -16,6 +16,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 
+import { devWarn } from '@/utils/logger';
+
 const PHOTO_DIRECTORY = 'profile-photos';
 const PHOTO_PREFIX = 'photo-';
 const PHOTO_FILE_PATTERN = /^photo-(\d+)-(\d+)\.jpg$/;
@@ -90,7 +92,7 @@ export async function savePhotoToLibrary(localUri: string): Promise<boolean> {
     await Asset.create(localUri);
     return true;
   } catch (error) {
-    console.warn('[profile] gagal menyimpan foto ke galeri', error);
+    devWarn('[profile] gagal menyimpan foto ke galeri', error);
     return false;
   }
 }

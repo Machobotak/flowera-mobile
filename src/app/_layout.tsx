@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 
 import { AuthProvider } from '@/auth/auth-context';
+import AppErrorFallback from '@/components/app-error-fallback';
 import { Colors } from '@/constants/theme';
 import { CartProvider } from '@/data/cart/cart-context';
 import {
@@ -13,6 +14,12 @@ import {
   type NotificationScreen,
 } from '@/notifications/notifications';
 import { installWebAlertPolyfill } from '@/utils/web-alert-polyfill';
+
+/**
+ * Error render yang tidak tertangani di route mana pun ditangkap di sini
+ * (Expo Router) dan ditampilkan sebagai layar pemulihan, bukan force close.
+ */
+export { AppErrorFallback as ErrorBoundary };
 
 SplashScreen.preventAutoHideAsync();
 installWebAlertPolyfill();

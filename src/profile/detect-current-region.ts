@@ -18,6 +18,7 @@ import {
   resolveRegionNames,
   type ResolvedRegion,
 } from '@/data/regions/resolve';
+import { devWarn } from '@/utils/logger';
 
 export interface DetectedRegion extends ResolvedRegion {
   postalCode: string | null;
@@ -36,7 +37,7 @@ export async function detectRegionFromCoordinates(
   try {
     place = await reverseGeocode(latitude, longitude);
   } catch (error) {
-    console.warn('[location] reverse geocode gagal', error);
+    devWarn('[location] reverse geocode gagal', error);
     throw new Error(REGION_SERVICE_ERROR);
   }
 
@@ -55,7 +56,7 @@ export async function detectRegionFromCoordinates(
       villageName: place.village,
     });
   } catch (error) {
-    console.warn('[location] resolusi wilayah gagal', error);
+    devWarn('[location] resolusi wilayah gagal', error);
     throw new Error(REGION_SERVICE_ERROR);
   }
 

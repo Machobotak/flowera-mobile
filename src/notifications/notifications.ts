@@ -15,6 +15,8 @@ import { PermissionStatus } from 'expo';
 import type * as ExpoNotifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { devWarn } from '@/utils/logger';
+
 export type NotificationPermission =
   | 'granted'
   | 'denied'
@@ -52,7 +54,7 @@ function loadNotifications(): Promise<NotificationsModule | null> {
       return Notifications;
     })
     .catch((error: unknown) => {
-      console.warn('Fitur notifikasi tidak tersedia:', error);
+      devWarn('Fitur notifikasi tidak tersedia:', error);
       return null;
     });
 
@@ -86,7 +88,7 @@ async function createAndroidChannel(
     });
     return true;
   } catch (error) {
-    console.warn('Channel notifikasi Android tidak tersedia:', error);
+    devWarn('Channel notifikasi Android tidak tersedia:', error);
     return false;
   }
 }
@@ -114,7 +116,7 @@ async function readPermission(
   try {
     return toPermission(Notifications, await Notifications.getPermissionsAsync());
   } catch (error) {
-    console.warn('Gagal membaca izin notifikasi:', error);
+    devWarn('Gagal membaca izin notifikasi:', error);
     return 'denied';
   }
 }
@@ -138,7 +140,7 @@ async function checkAtStartup(): Promise<NotificationPermission> {
       await Notifications.requestPermissionsAsync(),
     );
   } catch (error) {
-    console.warn('Gagal memeriksa izin notifikasi:', error);
+    devWarn('Gagal memeriksa izin notifikasi:', error);
     return 'denied';
   }
 }
@@ -196,7 +198,7 @@ export async function listenForNotificationTaps(
       Notifications.clearLastNotificationResponse();
     }
   } catch (error) {
-    console.warn('Gagal membaca tap notifikasi terakhir:', error);
+    devWarn('Gagal membaca tap notifikasi terakhir:', error);
   }
 
   return () => subscription.remove();
@@ -230,6 +232,6 @@ export async function notifyAccountCreated(name: string): Promise<void> {
           : null,
     });
   } catch (error) {
-    console.warn('Gagal menampilkan notifikasi registrasi:', error);
+    devWarn('Gagal menampilkan notifikasi registrasi:', error);
   }
 }

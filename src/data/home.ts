@@ -101,7 +101,7 @@ export const PRODUCT_CATEGORIES: ProductCategory[] = [
 
 /* ──────────────────────────── Gambar produk ──────────────────────────── */
 /* 4 gambar di bawah berasal dari project web (data/product.ts),           */
-/* 4 sisanya foto Unsplash yang sudah dipakai di App.js versi sebelumnya.  */
+/* 4 sisanya foto Unsplash dari prototipe UI awal.               */
 
 const IMG = {
   roses:
