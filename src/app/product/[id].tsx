@@ -16,6 +16,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
+import { goBackOr } from '@/utils/navigation';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -53,15 +54,19 @@ export default function ProductDetailScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string }>();
   const productId = Number(params.id);
-  const validId = Number.isFinite(productId) && productId > 0 ? productId : null;
+  const validId =
+    Number.isFinite(productId) && productId > 0 ? productId : null;
 
   const { product, isLoading, error, retry } = useProductDetail(validId);
   const { user } = useAuth();
   const { addItem } = useCart();
 
-  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(
+    null,
+  );
   const [selectedAddonIds, setSelectedAddonIds] = useState<number[]>([]);
   const [activeImage, setActiveImage] = useState(0);
+  const [adding, setAdding] = useState(false);
 
   const variant: ProductDetailVariant | null =
     product?.variants.find((item) => item.id === selectedVariantId) ??
@@ -82,7 +87,8 @@ export default function ProductDetailScreen(): React.JSX.Element {
         ]
       : product.images
     : [];
-  const currentImage = gallery[Math.min(activeImage, gallery.length - 1)] ?? null;
+  const currentImage =
+    gallery[Math.min(activeImage, gallery.length - 1)] ?? null;
 
   const toggleAddon = (addonId: number): void => {
     setActiveImage(0);
@@ -93,48 +99,59 @@ export default function ProductDetailScreen(): React.JSX.Element {
     );
   };
 
-  const addToCart = (): boolean => {
-    if (!product) return false;
+  /** Simpan ke keranjang server; `false` bila gagal (alert sudah tampil). */
+  const addToCart = async (): Promise<boolean> => {
+    if (!product || adding) return false;
 
-    addItem({
-      productId: product.id,
-      variantId: variant?.id ?? null,
-      productName: product.name,
-      variantTitle: variant?.title ?? null,
-      storeId: product.store?.id ?? 0,
-      storeName: product.store?.name ?? 'Flowera',
-      unitPrice: basePrice,
-      addons: addons.map((addon) => ({
-        id: addon.id,
-        title: addon.title,
-        price: addon.price,
-        image: addon.image,
-      })),
-      weightGram: product.weight || 1000,
-      image: currentImage?.url ?? null,
-    });
-
-    return true;
+    setAdding(true);
+    try {
+      await addItem({
+        productId: product.id,
+        variantId: variant?.id ?? null,
+        productName: product.name,
+        variantTitle: variant?.title ?? null,
+        storeId: product.store?.id ?? 0,
+        storeName: product.store?.name ?? 'Flowera',
+        unitPrice: basePrice,
+        addons: addons.map((addon) => ({
+          id: addon.id,
+          title: addon.title,
+          price: addon.price,
+          image: addon.image,
+        })),
+        weightGram: product.weight || 1000,
+        image: currentImage?.url ?? null,
+      });
+      return true;
+    } catch (cause) {
+      Alert.alert(
+        'Gagal Menambahkan',
+        cause instanceof Error ? cause.message : 'Coba lagi beberapa saat.',
+      );
+      return false;
+    } finally {
+      setAdding(false);
+    }
   };
 
-  const handleAddToCart = (): void => {
+  const handleAddToCart = async (): Promise<void> => {
     if (!user) {
       goToLogin(`/product/${productId}`);
       return;
     }
-    if (!addToCart()) return;
+    if (!(await addToCart())) return;
     Alert.alert('Masuk Keranjang', 'Produk sudah ditambahkan ke keranjang.', [
       { text: 'Lanjut Belanja', style: 'cancel' },
       { text: 'Lihat Keranjang', onPress: () => router.push('/cart') },
     ]);
   };
 
-  const handleBuyNow = (): void => {
+  const handleBuyNow = async (): Promise<void> => {
     if (!user) {
       goToLogin(`/product/${productId}`);
       return;
     }
-    if (!addToCart()) return;
+    if (!(await addToCart())) return;
     router.push('/checkout');
   };
 
@@ -153,7 +170,7 @@ export default function ProductDetailScreen(): React.JSX.Element {
         <TouchableOpacity
           style={styles.iconButton}
           activeOpacity={0.7}
-          onPress={() => router.back()}
+          onPress={() => goBackOr()}
           accessibilityLabel="Kembali">
           <MaterialIcons name="arrow-back" size={22} color={Colors.onSurface} />
         </TouchableOpacity>
@@ -165,7 +182,11 @@ export default function ProductDetailScreen(): React.JSX.Element {
           activeOpacity={0.7}
           onPress={openCart}
           accessibilityLabel="Keranjang">
-          <MaterialIcons name="shopping-bag" size={22} color={Colors.onSurface} />
+          <MaterialIcons
+            name="shopping-bag"
+            size={22}
+            color={Colors.onSurface}
+          />
         </TouchableOpacity>
       </View>
 
@@ -176,8 +197,14 @@ export default function ProductDetailScreen(): React.JSX.Element {
         </View>
       ) : error || !product ? (
         <View style={styles.stateBox}>
-          <MaterialIcons name="error-outline" size={40} color={Colors.outline} />
-          <Text style={styles.stateText}>{error ?? 'Produk tidak ditemukan.'}</Text>
+          <MaterialIcons
+            name="error-outline"
+            size={40}
+            color={Colors.outline}
+          />
+          <Text style={styles.stateText}>
+            {error ?? 'Produk tidak ditemukan.'}
+          </Text>
           <TouchableOpacity style={styles.retryButton} onPress={retry}>
             <Text style={styles.retryLabel}>Coba Lagi</Text>
           </TouchableOpacity>
@@ -269,7 +296,10 @@ export default function ProductDetailScreen(): React.JSX.Element {
                           setSelectedVariantId(item.id);
                           setActiveImage(0);
                         }}
-                        style={[styles.variantCard, selected && styles.variantCardActive]}>
+                        style={[
+                          styles.variantCard,
+                          selected && styles.variantCardActive,
+                        ]}>
                         {item.image ? (
                           <Image
                             source={{ uri: item.image }}
@@ -290,7 +320,9 @@ export default function ProductDetailScreen(): React.JSX.Element {
                             {item.title}
                           </Text>
                           {item.subTitle ? (
-                            <Text style={styles.variantSubtitle} numberOfLines={1}>
+                            <Text
+                              style={styles.variantSubtitle}
+                              numberOfLines={1}>
                               {item.subTitle}
                             </Text>
                           ) : null}
@@ -317,7 +349,10 @@ export default function ProductDetailScreen(): React.JSX.Element {
                         key={item.id}
                         activeOpacity={0.8}
                         onPress={() => toggleAddon(item.id)}
-                        style={[styles.addonCard, selected && styles.addonCardActive]}>
+                        style={[
+                          styles.addonCard,
+                          selected && styles.addonCardActive,
+                        ]}>
                         {item.image ? (
                           <Image
                             source={{ uri: item.image }}
@@ -342,7 +377,9 @@ export default function ProductDetailScreen(): React.JSX.Element {
                           </Text>
                         </View>
                         <MaterialIcons
-                          name={selected ? 'check-circle' : 'radio-button-unchecked'}
+                          name={
+                            selected ? 'check-circle' : 'radio-button-unchecked'
+                          }
                           size={20}
                           color={selected ? Colors.secondary : Colors.outline}
                         />
@@ -403,7 +440,9 @@ export default function ProductDetailScreen(): React.JSX.Element {
                 <Text style={styles.summaryLabel}>
                   {variant ? variant.title : 'Harga produk'}
                 </Text>
-                <Text style={styles.summaryValue}>{formatRupiah(basePrice)}</Text>
+                <Text style={styles.summaryValue}>
+                  {formatRupiah(basePrice)}
+                </Text>
               </View>
               {addons.map((addon) => (
                 <View key={addon.id} style={styles.summaryRow}>
@@ -434,16 +473,26 @@ export default function ProductDetailScreen(): React.JSX.Element {
               <Text style={styles.footerValue}>{formatRupiah(totalPrice)}</Text>
             </View>
             <TouchableOpacity
-              style={styles.cartButton}
+              style={[styles.cartButton, adding && styles.buttonBusy]}
               activeOpacity={0.85}
-              onPress={handleAddToCart}>
-              <MaterialIcons name="add-shopping-cart" size={18} color={Colors.primary} />
+              disabled={adding}
+              onPress={() => void handleAddToCart()}>
+              {adding ? (
+                <ActivityIndicator size="small" color={Colors.primary} />
+              ) : (
+                <MaterialIcons
+                  name="add-shopping-cart"
+                  size={18}
+                  color={Colors.primary}
+                />
+              )}
               <Text style={styles.cartButtonLabel}>Keranjang</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.buyButton}
+              style={[styles.buyButton, adding && styles.buttonBusy]}
               activeOpacity={0.85}
-              onPress={handleBuyNow}>
+              disabled={adding}
+              onPress={() => void handleBuyNow()}>
               <Text style={styles.buyButtonLabel}>Pesan Sekarang</Text>
             </TouchableOpacity>
           </View>
@@ -457,6 +506,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  buttonBusy: {
+    opacity: 0.6,
   },
   header: {
     flexDirection: 'row',

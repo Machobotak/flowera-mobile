@@ -12,8 +12,10 @@ import {
   listenForNotificationTaps,
   type NotificationScreen,
 } from '@/notifications/notifications';
+import { installWebAlertPolyfill } from '@/utils/web-alert-polyfill';
 
 SplashScreen.preventAutoHideAsync();
+installWebAlertPolyfill();
 
 /**
  * Layout root. Menyuplai font brand Flowera (Playfair Display + Montserrat,
@@ -105,6 +107,11 @@ export default function RootLayout() {
           <Stack.Screen name="store/products/index" />
           <Stack.Screen name="store/products/[id]" />
           <Stack.Screen name="store/profile" />
+          <Stack.Screen name="admin/index" />
+          <Stack.Screen name="admin/users" />
+          <Stack.Screen name="admin/sellers" />
+          <Stack.Screen name="admin/orders" />
+          <Stack.Screen name="admin/categories" />
         </Stack>
       </CartProvider>
     </AuthProvider>

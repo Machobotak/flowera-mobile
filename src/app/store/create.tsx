@@ -8,12 +8,13 @@
  *      layar ini memanggil `refreshUser()` sebelum pindah ke dashboard.
  *
  * Field wajib mengikuti `StoreCreateDto`: name, address, type, description,
- * city. Wilayah memakai cascade Regions API (sama seperti form alamat).
+ * city. Wilayah memakai cascade Regions API (sama seperti form alamat), dan
+ * bisa diisi otomatis dari titik di peta (`MapLocationButton`).
  */
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -29,6 +30,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import LabeledInput from '@/components/profile/labeled-input';
+import MapLocationButton, {
+  type MapLocationResult,
+} from '@/components/seller/map-location-button';
 import RegionSelect, {
   EMPTY_REGION,
   type RegionValue,
@@ -55,6 +59,27 @@ export default function CreateStoreScreen(): React.JSX.Element {
   const [zipCode, setZipCode] = useState('');
   const [region, setRegion] = useState<RegionValue>(EMPTY_REGION);
   const [saving, setSaving] = useState(false);
+  /** Alamat terakhir hasil peta — hanya alamat ini yang boleh ditimpa peta. */
+  const autoAddress = useRef<string | null>(null);
+
+  const handleMapDetected = ({
+    region: detectedRegion,
+    postalCode,
+    addressLine,
+  }: MapLocationResult): void => {
+    if (detectedRegion) setRegion(detectedRegion);
+    if (postalCode) setZipCode(postalCode);
+
+    // Jangan menimpa alamat yang diketik manual oleh user.
+    const autoFilled = autoAddress.current === address;
+    if (addressLine && (!address.trim() || autoFilled)) {
+      autoAddress.current = addressLine;
+      setAddress(addressLine);
+    } else if (autoFilled && addressLine === null) {
+      autoAddress.current = null;
+      setAddress('');
+    }
+  };
 
   const handleSubmit = async (): Promise<void> => {
     if (saving) return;
@@ -219,6 +244,10 @@ export default function CreateStoreScreen(): React.JSX.Element {
 
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Lokasi Toko</Text>
+            <MapLocationButton
+              onDetected={handleMapDetected}
+              disabled={saving}
+            />
             <RegionSelect value={region} onChange={setRegion} />
             <LabeledInput
               label="Alamat Lengkap"

@@ -84,7 +84,13 @@ export function getSellerStatusStyle(status: string): StatusStyle {
 /* ──────────────────────────── Statistik ──────────────────────────── */
 
 /** Pesanan yang butuh aksi seller (padanan web: `ACTIVE_STATUSES`). */
-const ACTIVE_STATUSES = ['CONFIRM_SELLER', 'PROSES_PENGERJAAN', 'DELIVERY'];
+const ACTIVE_STATUSES = [
+  'CONFIRM_SELLER',
+  'PROSES_PENGERJAAN',
+  // Foto sudah disetujui pembeli → seller tinggal mengirim.
+  'CONFIRM_RECEIVED',
+  'DELIVERY',
+];
 
 /** Status yang dihitung sebagai pendapatan (padanan web `REVENUE_STATUSES`). */
 const REVENUE_STATUSES = [
@@ -92,6 +98,7 @@ const REVENUE_STATUSES = [
   'CONFIRM_SELLER',
   'PROSES_PENGERJAAN',
   'CONFIRM_USER',
+  'CONFIRM_RECEIVED',
   'DELIVERY',
   'DITERIMA',
 ];

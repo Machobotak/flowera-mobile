@@ -9,8 +9,12 @@
  *   3. ringkasan (`POST /user/order/checkout-preview`) — harga final dihitung
  *      server; grand total = `estimated_total` + ongkir pilihan (backend tidak
  *      mengirim `grand_total`),
- *   4. buat pesanan (`POST /user/order/checkout`) → QRIS + hitung mundur,
+ *   4. buat pesanan (`POST /user/order/checkout`) dengan metode bayar pilihan
+ *      (`src/data/payment/payment-methods.ts`) → QRIS + hitung mundur,
  *   5. `GET /payment/status/:orderNumber` untuk cek status manual.
+ *
+ * Jumlah item bisa diubah langsung di sini (tersinkron ke keranjang server);
+ * ongkir & preview dihitung ulang setelah jumlah berhenti berubah.
  *
  * Web menyimpan item "Beli Sekarang" di `sessionStorage`; di mobile item
  * tersebut sudah masuk keranjang sebelum layar ini dibuka.
@@ -36,6 +40,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import {
+  CartItemOptionsSheet,
+  EditOptionsButton,
+} from '@/components/cart/cart-item-options-sheet';
+import { QrisDownloadButton } from '@/components/payment/qris-download-button';
+import { QrisImage } from '@/components/payment/qris-image';
+import {
   Colors,
   Fonts,
   MarginMobile,
@@ -60,26 +70,70 @@ import {
 } from '@/data/order/checkout-api';
 import { SERVICE_FEE } from '@/data/order/order-status';
 import { fetchPaymentStatus } from '@/data/payment/payment-api';
+import {
+  DEFAULT_PAYMENT_METHOD,
+  PAYMENT_METHODS,
+  getPaymentMethod,
+  type PaymentMethodId,
+} from '@/data/payment/payment-methods';
 import { useCountdown } from '@/hooks/use-countdown';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { formatRupiah } from '@/utils/format';
+import { goBackOr } from '@/utils/navigation';
 
 const PAYMENT_SUCCESS_STATES = ['settlement', 'capture'];
+/** Jeda setelah tap +/− terakhir sebelum ongkir & harga dihitung ulang. */
+const QUANTITY_SETTLE_MS = 500;
 
-/** Pilih kurir termurah untuk tiap toko (perilaku web `useShippingOptions`). */
-function cheapestPerStore(
+/**
+ * Kurir per toko: pertahankan pilihan user bila layanan yang sama masih
+ * tersedia (ongkosnya diperbarui), selain itu pilih yang termurah
+ * (perilaku web `useShippingOptions`).
+ */
+function pickShipping(
   optionsByStore: Record<number, ShippingOption[]>,
+  previous: Record<number, ShippingOption>,
 ): Record<number, ShippingOption> {
   const selection: Record<number, ShippingOption> = {};
 
   for (const [storeId, options] of Object.entries(optionsByStore)) {
+    const prior = previous[Number(storeId)];
+    const kept = prior
+      ? options.find(
+          (option) =>
+            option.courierCode === prior.courierCode &&
+            option.courierService === prior.courierService,
+        )
+      : undefined;
+
     let cheapest: ShippingOption | null = null;
     for (const option of options) {
       if (!cheapest || option.cost < cheapest.cost) cheapest = option;
     }
-    if (cheapest) selection[Number(storeId)] = cheapest;
+
+    const chosen = kept ?? cheapest;
+    if (chosen) selection[Number(storeId)] = chosen;
   }
 
   return selection;
+}
+
+function toCheckoutPayload(
+  items: ReturnType<typeof useCart>['items'],
+): CheckoutItemInput[] {
+  return items.map((item) => ({
+    productId: item.productId,
+    variantId: item.variantId,
+    quantity: item.quantity,
+    storeId: item.storeId,
+    weightGram: item.weightGram,
+    price:
+      item.unitPrice + item.addons.reduce((sum, addon) => sum + addon.price, 0),
+    addons: item.addons.map((addon) => ({
+      title: addon.title,
+      price: addon.price,
+    })),
+  }));
 }
 
 function addressLine(address: UserAddress): string {
@@ -92,13 +146,17 @@ function addressLine(address: UserAddress): string {
     .filter(Boolean)
     .join(', ');
 
-  return [address.address, region, address.zip_code].filter(Boolean).join(' · ');
+  return [address.address, region, address.zip_code]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export default function CheckoutScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { items, subtotal, clear } = useCart();
+  const { items, subtotal, clear, setQuantity, removeItem } = useCart();
+  // Ongkir & preview memakai snapshot item yang sudah "diam" sejenak.
+  const settledItems = useDebouncedValue(items, QUANTITY_SETTLE_MS);
 
   const [addresses, setAddresses] = useState<UserAddress[] | null>(null);
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -112,16 +170,27 @@ export default function CheckoutScreen(): React.JSX.Element {
     Record<number, ShippingOption>
   >({});
   const [shippingError, setShippingError] = useState<string | null>(null);
-  const [shippingSettledKey, setShippingSettledKey] = useState<string | null>(null);
+  const [shippingSettledKey, setShippingSettledKey] = useState<string | null>(
+    null,
+  );
   const [shippingReload, setShippingReload] = useState(0);
   const [courierStoreId, setCourierStoreId] = useState<number | null>(null);
 
   const [preview, setPreview] = useState<CheckoutPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [previewSettledKey, setPreviewSettledKey] = useState<string | null>(null);
+  const [previewSettledKey, setPreviewSettledKey] = useState<string | null>(
+    null,
+  );
 
   const [note, setNote] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>(
+    DEFAULT_PAYMENT_METHOD,
+  );
+  const paymentMethodLabel =
+    getPaymentMethod(paymentMethod)?.label ?? paymentMethod;
   const [placing, setPlacing] = useState(false);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const editingItem = items.find((item) => item.key === editingKey) ?? null;
   const [orderError, setOrderError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<CreatedOrder | null>(null);
   const [checking, setChecking] = useState(false);
@@ -132,13 +201,19 @@ export default function CheckoutScreen(): React.JSX.Element {
   const selectedAddress =
     addresses?.find((address) => address.id === addressId) ?? null;
   const storeIds = [...new Set(items.map((item) => item.storeId))];
-  const itemsSignature = items
-    .map((item) => `${item.key}x${item.quantity}`)
-    .join('|');
+  const signatureOf = (list: typeof items): string =>
+    list.map((item) => `${item.key}x${item.quantity}`).join('|');
+  const itemsSignature = signatureOf(items);
+  const settledSignature = signatureOf(settledItems);
+  /** Jumlah item sudah berhenti berubah → ongkir/preview mewakili isi terkini. */
+  const itemsSettled = itemsSignature === settledSignature;
   const shippingKey =
-    addressId === null ? null : `${addressId}|${itemsSignature}|${shippingReload}`;
+    addressId === null || settledItems.length === 0
+      ? null
+      : `${addressId}|${settledSignature}|${shippingReload}`;
   const shippingLoading =
-    shippingKey !== null && shippingSettledKey !== shippingKey;
+    !itemsSettled ||
+    (shippingKey !== null && shippingSettledKey !== shippingKey);
 
   /* ── Alamat ── */
   useEffect(() => {
@@ -170,23 +245,12 @@ export default function CheckoutScreen(): React.JSX.Element {
 
   /* ── Ongkir per toko ── */
   useEffect(() => {
-    if (!addressId || !shippingKey || items.length === 0) return;
+    if (!addressId || !shippingKey || settledItems.length === 0) return;
 
     const controller = new AbortController();
     let active = true;
 
-    const payload: CheckoutItemInput[] = items.map((item) => ({
-      productId: item.productId,
-      variantId: item.variantId,
-      quantity: item.quantity,
-      storeId: item.storeId,
-      weightGram: item.weightGram,
-      price: item.unitPrice + item.addons.reduce((sum, addon) => sum + addon.price, 0),
-      addons: item.addons.map((addon) => ({
-        title: addon.title,
-        price: addon.price,
-      })),
-    }));
+    const payload = toCheckoutPayload(settledItems);
 
     fetchShippingOptions(addressId, payload, controller.signal)
       .then((stores) => {
@@ -195,7 +259,7 @@ export default function CheckoutScreen(): React.JSX.Element {
         for (const store of stores) grouped[store.storeId] = store.options;
 
         setOptionsByStore(grouped);
-        setSelectedShipping(cheapestPerStore(grouped));
+        setSelectedShipping((previous) => pickShipping(grouped, previous));
         setShippingError(null);
         setShippingSettledKey(shippingKey);
       })
@@ -213,10 +277,13 @@ export default function CheckoutScreen(): React.JSX.Element {
       active = false;
       controller.abort();
     };
-  }, [addressId, items, shippingKey]);
+    // Snapshot item sudah tercermin di `shippingKey`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressId, shippingKey]);
 
   const selectedCount = Object.keys(selectedShipping).length;
   const shippingReady =
+    itemsSettled &&
     storeIds.length > 0 &&
     selectedCount >= storeIds.length &&
     shippingKey !== null &&
@@ -236,20 +303,15 @@ export default function CheckoutScreen(): React.JSX.Element {
     const controller = new AbortController();
     let active = true;
 
-    const payload: CheckoutItemInput[] = items.map((item) => ({
-      productId: item.productId,
-      variantId: item.variantId,
-      quantity: item.quantity,
-      storeId: item.storeId,
-      weightGram: item.weightGram,
-      price: item.unitPrice + item.addons.reduce((sum, addon) => sum + addon.price, 0),
-      addons: item.addons.map((addon) => ({
-        title: addon.title,
-        price: addon.price,
-      })),
-    }));
+    const payload = toCheckoutPayload(settledItems);
 
-    previewCheckout(addressId, payload, selectedShipping, note || undefined, controller.signal)
+    previewCheckout(
+      addressId,
+      payload,
+      selectedShipping,
+      note || undefined,
+      controller.signal,
+    )
       .then((result) => {
         if (!active) return;
         setPreview(result);
@@ -259,7 +321,9 @@ export default function CheckoutScreen(): React.JSX.Element {
       .catch((cause: unknown) => {
         if (!active || controller.signal.aborted) return;
         setPreviewError(
-          cause instanceof Error ? cause.message : 'Gagal memverifikasi pesanan.',
+          cause instanceof Error
+            ? cause.message
+            : 'Gagal memverifikasi pesanan.',
         );
         setPreviewSettledKey(previewKey);
       });
@@ -270,15 +334,19 @@ export default function CheckoutScreen(): React.JSX.Element {
     };
     // `note` sengaja tidak memicu preview ulang; catatan dikirim saat checkout.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addressId, items, selectedShipping, previewKey]);
+  }, [addressId, selectedShipping, previewKey]);
 
-  const itemsTotal = preview?.itemsTotal ?? subtotal;
+  // Preview lama tidak berlaku lagi begitu jumlah item berubah.
+  const previewFresh = itemsSettled && previewSettledKey === previewKey;
+  const itemsTotal =
+    (previewFresh ? preview?.itemsTotal : undefined) ?? subtotal;
   const serviceFee = preview?.serviceFee ?? SERVICE_FEE;
   const shippingTotal = shippingTotalOf(selectedShipping);
   const grandTotal = itemsTotal + serviceFee + shippingTotal;
 
   const canPlaceOrder =
     !placing &&
+    !!getPaymentMethod(paymentMethod)?.available &&
     !!addressId &&
     shippingReady &&
     items.length > 0 &&
@@ -291,24 +359,12 @@ export default function CheckoutScreen(): React.JSX.Element {
     setOrderError(null);
 
     try {
-      const payload: CheckoutItemInput[] = items.map((item) => ({
-        productId: item.productId,
-        variantId: item.variantId,
-        quantity: item.quantity,
-        storeId: item.storeId,
-        weightGram: item.weightGram,
-        price: item.unitPrice + item.addons.reduce((sum, addon) => sum + addon.price, 0),
-        addons: item.addons.map((addon) => ({
-          title: addon.title,
-          price: addon.price,
-        })),
-      }));
-
       const order = await placeOrder(
         addressId,
-        payload,
+        toCheckoutPayload(items),
         selectedShipping,
         note || undefined,
+        paymentMethod,
       );
 
       setCreatedOrder(order);
@@ -322,6 +378,26 @@ export default function CheckoutScreen(): React.JSX.Element {
     }
   };
 
+  const changeQuantity = (
+    item: (typeof items)[number],
+    delta: number,
+  ): void => {
+    const next = item.quantity + delta;
+    if (next >= 1) {
+      setQuantity(item.key, next);
+      return;
+    }
+
+    Alert.alert('Hapus Item', `Hapus "${item.productName}" dari pesanan?`, [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: () => removeItem(item.key),
+      },
+    ]);
+  };
+
   const handleCheckPayment = async (): Promise<void> => {
     if (!createdOrder) return;
 
@@ -332,9 +408,16 @@ export default function CheckoutScreen(): React.JSX.Element {
 
       if (isPaid) {
         setPaid(true);
-        Alert.alert('Pembayaran Diterima', 'Pesananmu sedang diproses penjual.', [
-          { text: 'Lihat Pesanan', onPress: () => router.replace('/(tabs)/orders') },
-        ]);
+        Alert.alert(
+          'Pembayaran Diterima',
+          'Pesananmu sedang diproses penjual.',
+          [
+            {
+              text: 'Lihat Pesanan',
+              onPress: () => router.replace('/(tabs)/orders'),
+            },
+          ],
+        );
         return;
       }
 
@@ -369,7 +452,7 @@ export default function CheckoutScreen(): React.JSX.Element {
         <TouchableOpacity
           style={styles.iconButton}
           activeOpacity={0.7}
-          onPress={() => router.back()}
+          onPress={() => goBackOr('/cart')}
           accessibilityLabel="Kembali">
           <MaterialIcons name="arrow-back" size={22} color={Colors.onSurface} />
         </TouchableOpacity>
@@ -404,20 +487,28 @@ export default function CheckoutScreen(): React.JSX.Element {
             <Text style={styles.qrisOrder}>#{createdOrder.orderNumber}</Text>
 
             {createdOrder.payment.qrUrl ? (
-              <Image
-                source={{ uri: createdOrder.payment.qrUrl }}
+              <QrisImage
+                qrUrl={createdOrder.payment.qrUrl}
                 style={styles.qrisImage}
-                contentFit="contain"
                 transition={200}
-                accessibilityLabel="QRIS pembayaran"
               />
             ) : createdOrder.payment.qrString ? (
-              <Text style={styles.qrisString}>{createdOrder.payment.qrString}</Text>
+              <Text style={styles.qrisString}>
+                {createdOrder.payment.qrString}
+              </Text>
             ) : (
               <Text style={styles.qrisEmpty}>
-                QR tidak tersedia. Coba cek status pembayaran beberapa saat lagi.
+                QR tidak tersedia. Coba cek status pembayaran beberapa saat
+                lagi.
               </Text>
             )}
+
+            {createdOrder.payment.qrUrl && !paid ? (
+              <QrisDownloadButton
+                qrUrl={createdOrder.payment.qrUrl}
+                orderNumber={createdOrder.orderNumber}
+              />
+            ) : null}
 
             <View style={styles.qrisInfo}>
               <View style={styles.qrisInfoRow}>
@@ -444,7 +535,11 @@ export default function CheckoutScreen(): React.JSX.Element {
 
             {paid ? (
               <View style={styles.paidBadge}>
-                <MaterialIcons name="check-circle" size={18} color={Colors.secondary} />
+                <MaterialIcons
+                  name="check-circle"
+                  size={18}
+                  color={Colors.secondary}
+                />
                 <Text style={styles.paidLabel}>Pembayaran diterima</Text>
               </View>
             ) : null}
@@ -521,9 +616,13 @@ export default function CheckoutScreen(): React.JSX.Element {
                     <Text style={styles.addressName}>
                       {selectedAddress.nama_penerima}
                     </Text>
-                    <Text style={styles.addressPhone}>{selectedAddress.no_hp}</Text>
+                    <Text style={styles.addressPhone}>
+                      {selectedAddress.no_hp}
+                    </Text>
                   </View>
-                  <Text style={styles.addressText}>{addressLine(selectedAddress)}</Text>
+                  <Text style={styles.addressText}>
+                    {addressLine(selectedAddress)}
+                  </Text>
                   {selectedAddress.note ? (
                     <Text style={styles.addressNote}>
                       Catatan: {selectedAddress.note}
@@ -545,7 +644,9 @@ export default function CheckoutScreen(): React.JSX.Element {
                     style={styles.secondaryButton}
                     activeOpacity={0.85}
                     onPress={() => router.push('/(tabs)/profile')}>
-                    <Text style={styles.secondaryButtonLabel}>Tambah Alamat</Text>
+                    <Text style={styles.secondaryButtonLabel}>
+                      Tambah Alamat
+                    </Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -553,7 +654,9 @@ export default function CheckoutScreen(): React.JSX.Element {
 
             {/* Produk per toko + kurir */}
             {storeIds.map((storeId) => {
-              const storeItems = items.filter((item) => item.storeId === storeId);
+              const storeItems = items.filter(
+                (item) => item.storeId === storeId,
+              );
               const storeName = storeItems[0]?.storeName ?? 'Toko';
               const chosen = selectedShipping[storeId];
 
@@ -583,14 +686,64 @@ export default function CheckoutScreen(): React.JSX.Element {
                         ) : null}
                         {item.addons.length > 0 ? (
                           <Text style={styles.itemMeta}>
-                            Add-on: {item.addons.map((addon) => addon.title).join(', ')}
+                            Add-on:{' '}
+                            {item.addons.map((addon) => addon.title).join(', ')}
                           </Text>
                         ) : null}
-                        <Text style={styles.itemMeta}>{item.quantity}×</Text>
+                        <EditOptionsButton
+                          disabled={placing}
+                          onPress={() => setEditingKey(item.key)}
+                        />
+                        <View style={styles.itemFooter}>
+                          <Text style={styles.itemTotal}>
+                            {formatRupiah(cartLineTotal(item))}
+                          </Text>
+                          <View style={styles.stepper}>
+                            <TouchableOpacity
+                              style={styles.stepperButton}
+                              activeOpacity={0.7}
+                              disabled={placing}
+                              onPress={() => changeQuantity(item, -1)}
+                              accessibilityLabel={
+                                item.quantity <= 1
+                                  ? 'Hapus item'
+                                  : 'Kurangi jumlah'
+                              }>
+                              <MaterialIcons
+                                name={
+                                  item.quantity <= 1
+                                    ? 'delete-outline'
+                                    : 'remove'
+                                }
+                                size={16}
+                                color={
+                                  item.quantity <= 1
+                                    ? Colors.error
+                                    : Colors.primary
+                                }
+                              />
+                            </TouchableOpacity>
+                            <Text style={styles.stepperValue}>
+                              {item.quantity}
+                            </Text>
+                            <TouchableOpacity
+                              style={[
+                                styles.stepperButton,
+                                item.quantity >= 99 && styles.buttonDisabled,
+                              ]}
+                              activeOpacity={0.7}
+                              disabled={placing || item.quantity >= 99}
+                              onPress={() => changeQuantity(item, 1)}
+                              accessibilityLabel="Tambah jumlah">
+                              <MaterialIcons
+                                name="add"
+                                size={16}
+                                color={Colors.primary}
+                              />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
                       </View>
-                      <Text style={styles.itemTotal}>
-                        {formatRupiah(cartLineTotal(item))}
-                      </Text>
                     </View>
                   ))}
 
@@ -636,10 +789,62 @@ export default function CheckoutScreen(): React.JSX.Element {
                   style={styles.secondaryButton}
                   activeOpacity={0.85}
                   onPress={() => setShippingReload((value) => value + 1)}>
-                  <Text style={styles.secondaryButtonLabel}>Hitung Ulang Ongkir</Text>
+                  <Text style={styles.secondaryButtonLabel}>
+                    Hitung Ulang Ongkir
+                  </Text>
                 </TouchableOpacity>
               </View>
             ) : null}
+
+            {/* Metode pembayaran */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Metode Pembayaran</Text>
+              {PAYMENT_METHODS.map((method) => {
+                const selected = method.id === paymentMethod;
+                return (
+                  <TouchableOpacity
+                    key={method.id}
+                    activeOpacity={0.8}
+                    disabled={!method.available || placing}
+                    accessibilityRole="radio"
+                    accessibilityState={{
+                      selected,
+                      disabled: !method.available,
+                    }}
+                    style={[
+                      styles.methodOption,
+                      selected && styles.methodOptionActive,
+                      !method.available && styles.methodOptionDisabled,
+                    ]}
+                    onPress={() => setPaymentMethod(method.id)}>
+                    <View style={styles.methodIcon}>
+                      <MaterialIcons
+                        name={method.icon}
+                        size={22}
+                        color={
+                          method.available ? Colors.primary : Colors.outline
+                        }
+                      />
+                    </View>
+                    <View style={styles.methodBody}>
+                      <Text style={styles.methodLabel}>{method.label}</Text>
+                      <Text style={styles.methodDescription}>
+                        {method.description}
+                      </Text>
+                    </View>
+                    <MaterialIcons
+                      name={
+                        selected
+                          ? 'radio-button-checked'
+                          : 'radio-button-unchecked'
+                      }
+                      size={20}
+                      color={selected ? Colors.primary : Colors.outline}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
             {/* Catatan */}
             <View style={styles.section}>
@@ -660,10 +865,12 @@ export default function CheckoutScreen(): React.JSX.Element {
               <Text style={styles.sectionTitle}>Ringkasan Pembayaran</Text>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>
-                  Harga barang ({items.reduce((sum, item) => sum + item.quantity, 0)}{' '}
-                  item)
+                  Harga barang (
+                  {items.reduce((sum, item) => sum + item.quantity, 0)} item)
                 </Text>
-                <Text style={styles.summaryValue}>{formatRupiah(itemsTotal)}</Text>
+                <Text style={styles.summaryValue}>
+                  {formatRupiah(itemsTotal)}
+                </Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Ongkos kirim</Text>
@@ -673,7 +880,9 @@ export default function CheckoutScreen(): React.JSX.Element {
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Biaya layanan</Text>
-                <Text style={styles.summaryValue}>{formatRupiah(serviceFee)}</Text>
+                <Text style={styles.summaryValue}>
+                  {formatRupiah(serviceFee)}
+                </Text>
               </View>
               {preview && preview.discount > 0 ? (
                 <View style={styles.summaryRow}>
@@ -690,7 +899,8 @@ export default function CheckoutScreen(): React.JSX.Element {
                   {formatRupiah(grandTotal)}
                 </Text>
               </View>
-              {previewSettledKey !== previewKey && previewKey ? (
+              {!itemsSettled ||
+              (previewSettledKey !== previewKey && previewKey) ? (
                 <Text style={styles.summaryHint}>Memverifikasi harga…</Text>
               ) : null}
               {previewError ? (
@@ -722,7 +932,9 @@ export default function CheckoutScreen(): React.JSX.Element {
               {placing ? (
                 <ActivityIndicator color={Colors.onPrimary} />
               ) : (
-                <Text style={styles.orderButtonLabel}>Bayar dengan QRIS</Text>
+                <Text style={styles.orderButtonLabel}>
+                  Bayar dengan {paymentMethodLabel}
+                </Text>
               )}
             </TouchableOpacity>
           </View>
@@ -730,6 +942,11 @@ export default function CheckoutScreen(): React.JSX.Element {
       )}
 
       {/* Modal alamat */}
+      <CartItemOptionsSheet
+        item={editingItem}
+        onClose={() => setEditingKey(null)}
+      />
+
       <Modal
         visible={addressModalOpen}
         transparent
@@ -744,7 +961,11 @@ export default function CheckoutScreen(): React.JSX.Element {
               <TouchableOpacity
                 onPress={() => setAddressModalOpen(false)}
                 accessibilityLabel="Tutup">
-                <MaterialIcons name="close" size={22} color={Colors.onSurface} />
+                <MaterialIcons
+                  name="close"
+                  size={22}
+                  color={Colors.onSurface}
+                />
               </TouchableOpacity>
             </View>
             <ScrollView contentContainerStyle={styles.modalList}>
@@ -766,13 +987,21 @@ export default function CheckoutScreen(): React.JSX.Element {
                       <Text style={styles.addressName}>
                         {address.nama_penerima} · {address.no_hp}
                       </Text>
-                      <Text style={styles.addressText}>{addressLine(address)}</Text>
+                      <Text style={styles.addressText}>
+                        {addressLine(address)}
+                      </Text>
                       {!address.zip_code ? (
-                        <Text style={styles.errorText}>Kode pos belum diisi</Text>
+                        <Text style={styles.errorText}>
+                          Kode pos belum diisi
+                        </Text>
                       ) : null}
                     </View>
                     <MaterialIcons
-                      name={selected ? 'radio-button-checked' : 'radio-button-unchecked'}
+                      name={
+                        selected
+                          ? 'radio-button-checked'
+                          : 'radio-button-unchecked'
+                      }
                       size={20}
                       color={selected ? Colors.primary : Colors.outline}
                     />
@@ -809,7 +1038,11 @@ export default function CheckoutScreen(): React.JSX.Element {
               <TouchableOpacity
                 onPress={() => setCourierStoreId(null)}
                 accessibilityLabel="Tutup">
-                <MaterialIcons name="close" size={22} color={Colors.onSurface} />
+                <MaterialIcons
+                  name="close"
+                  size={22}
+                  color={Colors.onSurface}
+                />
               </TouchableOpacity>
             </View>
             <ScrollView contentContainerStyle={styles.modalList}>
@@ -984,7 +1217,7 @@ const styles = StyleSheet.create({
   itemRow: {
     flexDirection: 'row',
     gap: Spacing.two,
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   itemImage: {
     width: 52,
@@ -1010,6 +1243,73 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyBold,
     fontSize: 13,
     color: Colors.onSurface,
+  },
+  itemFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    marginTop: Spacing.one,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.outlineVariant,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.surfaceContainerLowest,
+  },
+  stepperButton: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperValue: {
+    minWidth: 24,
+    textAlign: 'center',
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: 13,
+    color: Colors.onSurface,
+  },
+  methodOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    padding: Spacing.two,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.outlineVariant,
+    backgroundColor: Colors.surfaceContainerLowest,
+  },
+  methodOptionActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.surfaceContainerLow,
+  },
+  methodOptionDisabled: {
+    opacity: 0.55,
+  },
+  methodIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surfaceContainer,
+  },
+  methodBody: {
+    flex: 1,
+    gap: 2,
+  },
+  methodLabel: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: 13,
+    color: Colors.onSurface,
+  },
+  methodDescription: {
+    fontFamily: Fonts.body,
+    fontSize: 11,
+    color: Colors.onSurfaceVariant,
   },
   courierRow: {
     flexDirection: 'row',

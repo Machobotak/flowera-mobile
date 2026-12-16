@@ -36,6 +36,7 @@ import {
   ShadowSoft,
   Spacing,
 } from '@/constants/theme';
+import { resolveAssetUrl } from '@/data/api/client';
 import {
   getSavedProfilePhoto,
   savePhotoToLibrary,
@@ -61,9 +62,11 @@ export default function ProfileScreen(): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<TabKey>('profile');
 
   const hasLocalPhoto = Boolean(user && savedPhoto?.userId === user.id);
+  // `user.avatar` berupa object key storage (mis. `avatars/x.jpg`), bukan URL:
+  // harus lewat resolveAssetUrl → `${API_URL}/files/<key>`.
   const avatarUri = hasLocalPhoto
     ? (savedPhoto?.uri ?? null)
-    : (user?.avatar ?? null);
+    : resolveAssetUrl(user?.avatar);
 
   const handleLogout = (): void => {
     Alert.alert('Keluar Akun', 'Yakin ingin keluar dari akun Flowera?', [
@@ -109,7 +112,8 @@ export default function ProfileScreen(): React.JSX.Element {
   }
 
   const isSeller = user.roles.includes('seller');
-  const roleLabel = user.roles.includes('admin')
+  const isAdmin = user.roles.includes('admin');
+  const roleLabel = isAdmin
     ? 'Admin'
     : isSeller
       ? 'Penjual'
@@ -215,6 +219,34 @@ export default function ProfileScreen(): React.JSX.Element {
           />
         </TouchableOpacity>
 
+        {isAdmin ? (
+          <TouchableOpacity
+            style={styles.sellerCard}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Buka Panel Admin"
+            onPress={() => router.push('/admin')}>
+            <View style={[styles.sellerIcon, styles.adminIcon]}>
+              <MaterialIcons
+                name="admin-panel-settings"
+                size={22}
+                color={Colors.onPrimary}
+              />
+            </View>
+            <View style={styles.sellerInfo}>
+              <Text style={styles.sellerTitle}>Panel Admin</Text>
+              <Text style={styles.sellerDesc}>
+                Kelola pengguna, penjual, pesanan, dan kategori.
+              </Text>
+            </View>
+            <MaterialIcons
+              name="chevron-right"
+              size={22}
+              color={Colors.onSurfaceVariant}
+            />
+          </TouchableOpacity>
+        ) : null}
+
         <View style={styles.tabBar}>
           {TABS.map((tab) => {
             const active = tab.key === activeTab;
@@ -298,6 +330,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.secondary,
   },
+  adminIcon: {
+    backgroundColor: Colors.primary,
+  },
   sellerInfo: {
     flex: 1,
     gap: 2,
@@ -323,10 +358,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceContainer,
     alignItems: 'center',
     justifyContent: 'center',
+    // Tanpa ini foto tetap kotak; borderRadius hanya memotong isi bila overflow hidden.
+    overflow: 'hidden',
   },
   avatarImage: {
     width: '100%',
     height: '100%',
+    borderRadius: Radius.full,
   },
   cameraBadge: {
     position: 'absolute',

@@ -20,14 +20,17 @@
  *   DELETE /seller/addon-product/delete/:id
  *
  * Catatan kontrak backend:
- *   - `GET /seller/product` hanya memuat relasi `product_image`; kategori dan
- *     varian/add-on tidak ikut. Varian & add-on dibaca lewat
- *     `GET /user/product/detail/:id` (publik) karena endpoint seller-nya
- *     menerima id produk di **body GET**, yang tidak bisa dikirim browser.
- *   - `PUT /product/update` hanya menyimpan name/description/price/isLifeFlower
- *     (weight & kategori diabaikan server walau dikirim).
+ *   - `GET /seller/product` memuat relasi `product_image` dan
+ *     `sub_product_categories`; varian/add-on tidak ikut. Varian & add-on dibaca lewat
+ *     `GET /seller/product-variant?product=<id>` & `/seller/addon-product?product=<id>`.
+ *   - `GET /seller/product` membalas 404 "Product is not found" bila toko
+ *     belum punya produk — diperlakukan sebagai daftar kosong.
+ *   - `PUT /product/update` menyimpan name/description/price/isLifeFlower,
+ *     weight, dan sub_product_categories_id.
  *   - Upload gambar butuh MinIO; kalau MinIO mati server membalas 500.
  */
+
+import { isAxiosError } from 'axios';
 
 import { api, resolveStorageUrl } from '@/data/api/client';
 import { postImages, putImages } from '@/data/api/upload';
@@ -50,6 +53,8 @@ export interface SellerProduct {
   price: number;
   weight: number;
   isLifeFlower: boolean;
+  /** Sub-kategori produk (`sub_product_categories`), null bila belum diisi. */
+  subCategoryId: number | null;
   images: SellerProductImage[];
 }
 
@@ -59,7 +64,7 @@ export interface SellerProductInput {
   price: number;
   weight?: number;
   isLifeFlower: boolean;
-  /** Hanya wajib saat create; `update` mengabaikan kategori. */
+  /** Wajib saat create; saat update hanya dikirim bila diisi. */
   subCategoryId?: number;
 }
 
@@ -112,6 +117,7 @@ interface ApiProduct {
   price: number | string;
   weight?: number | string | null;
   isLifeFlower?: number | boolean | null;
+  sub_product_categories?: { id: number } | null;
   product_image?: ApiImage[] | null;
 }
 
@@ -136,6 +142,7 @@ function mapProduct(product: ApiProduct): SellerProduct {
     price: toNumber(product.price),
     weight: toNumber(product.weight),
     isLifeFlower: Boolean(product.isLifeFlower),
+    subCategoryId: product.sub_product_categories?.id ?? null,
     images: (product.product_image ?? []).map((image) => ({
       id: image.id,
       url: resolveStorageUrl(image.image_url),
@@ -145,6 +152,13 @@ function mapProduct(product: ApiProduct): SellerProduct {
 }
 
 /* ──────────────────────────── Produk ──────────────────────────── */
+
+function isEmptyProductList(error: unknown): boolean {
+  if (!isAxiosError(error) || error.response?.status !== 404) return false;
+  const message = (error.response.data as { message?: unknown } | undefined)
+    ?.message;
+  return typeof message === 'string' && /^product is not found/i.test(message);
+}
 
 export async function fetchSellerProducts(
   signal?: AbortSignal,
@@ -157,6 +171,9 @@ export async function fetchSellerProducts(
 
     return (data.data ?? []).map(mapProduct);
   } catch (error) {
+    // Backend membalas 404 "Product is not found" saat toko belum punya
+    // produk; itu daftar kosong, bukan error. 404 "Store ..." tetap error.
+    if (isEmptyProductList(error)) return [];
     logApiError('seller:product:list', error);
     throw new Error(toUserMessage(error, 'Gagal memuat produk.'));
   }
@@ -285,18 +302,72 @@ export async function fetchSubCategories(
 
 /* ──────────────────────────── Varian & add-on ──────────────────────────── */
 
+interface ApiVariant {
+  id: number;
+  title?: string | null;
+  subTitle?: string | null;
+  price: number | string;
+  product_image?: ApiImage[] | null;
+}
+
+interface ApiAddon {
+  id: number;
+  title?: string | null;
+  price: number | string;
+  product_image?: ApiImage[] | null;
+}
+
+function primaryImage(images?: ApiImage[] | null): string | null {
+  if (!images || images.length === 0) return null;
+  const primary = images.find((image) => Boolean(image.isDefault)) ?? images[0];
+  return resolveStorageUrl(primary?.image_url);
+}
+
 /**
- * Varian + add-on yang sudah tersimpan untuk satu produk.
- * Memakai endpoint publik detail produk karena `GET /seller/product-variant`
- * dan `GET /seller/addon-product` membaca `product` dari **body GET** (tidak
- * bisa dikirim browser/XHR; Node fetch bahkan menolaknya).
+ * Varian + add-on yang sudah tersimpan untuk satu produk, lewat
+ * `GET /seller/product-variant?product=<id>` dan
+ * `GET /seller/addon-product?product=<id>` (backend menerima query selain
+ * body GET). Kalau endpoint seller gagal, jatuh ke detail produk publik.
  */
 export async function fetchProductVariantAddon(
   productId: number,
   signal?: AbortSignal,
 ): Promise<{ variants: SellerVariant[]; addons: SellerAddon[] }> {
-  const detail = await fetchProductDetail(productId, signal);
-  return { variants: detail.variants, addons: detail.addons };
+  const params = { product: productId };
+
+  try {
+    const [variantRes, addonRes] = await Promise.all([
+      api.get<ApiEnvelope<ApiVariant[] | null>>('/seller/product-variant', {
+        params,
+        signal,
+      }),
+      api.get<ApiEnvelope<ApiAddon[] | null>>('/seller/addon-product', {
+        params,
+        signal,
+      }),
+    ]);
+
+    return {
+      variants: (variantRes.data.data ?? []).map((variant) => ({
+        id: variant.id,
+        title: variant.title?.trim() ?? '',
+        subTitle: variant.subTitle?.trim() || null,
+        price: toNumber(variant.price),
+        image: primaryImage(variant.product_image),
+      })),
+      addons: (addonRes.data.data ?? []).map((addon) => ({
+        id: addon.id,
+        title: addon.title?.trim() || 'Add-on',
+        price: toNumber(addon.price),
+        image: primaryImage(addon.product_image),
+      })),
+    };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    logApiError('seller:variant-addon:list', error);
+    const detail = await fetchProductDetail(productId, signal);
+    return { variants: detail.variants, addons: detail.addons };
+  }
 }
 
 export async function createSellerVariant(

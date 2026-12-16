@@ -2,7 +2,8 @@
  * Status pesanan Flowera — padanan `utils/order-utils.ts` web, disesuaikan
  * dengan nilai yang benar-benar ditulis backend `flowera-api`:
  *   ORDER.status        : UNPAID → PAID → CONFIRM_SELLER → PROSES_PENGERJAAN
- *                         → CONFIRM_USER → DELIVERY → DITERIMA
+ *                         → CONFIRM_USER → CONFIRM_RECEIVED (foto disetujui
+ *                         pembeli) → DELIVERY (diubah seller) → DITERIMA
  *                         (+ EXPIRED / CANCELLED / FAILED dari sync Midtrans)
  *   ORDER_ITEM.status   : transisi pembeli (`CONFIRM_USER`, `DELIVERY`)
  *   ORDER_IMAGE_CONFIRMED.status : PENDING → CONFIRMED | REJECTED
@@ -25,10 +26,11 @@ const STATUS_STYLES: Record<string, StatusStyle> = {
     background: Colors.tertiaryContainer,
     foreground: '#4a3b00',
   },
+  // Pembayaran berhasil = kabar baik → hijau, bukan warna error.
   PAID: {
     label: 'Sudah Dibayar',
-    background: Colors.errorContainer,
-    foreground: Colors.error,
+    background: Colors.secondaryContainer,
+    foreground: Colors.secondary,
   },
   CONFIRM_SELLER: {
     label: 'Dikonfirmasi Penjual',
@@ -46,7 +48,7 @@ const STATUS_STYLES: Record<string, StatusStyle> = {
     foreground: Colors.error,
   },
   CONFIRM_RECEIVED: {
-    label: 'Sudah Dikonfirmasi',
+    label: 'Siap Dikirim',
     background: Colors.secondaryContainer,
     foreground: Colors.secondary,
   },

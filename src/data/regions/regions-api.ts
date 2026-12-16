@@ -2,8 +2,7 @@
  * Regions API (indonesia-regions-api) — data provinsi/kota/kecamatan/kelurahan.
  *
  * Service ini terpisah dari Flowera API: base URL-nya dari
- * `EXPO_PUBLIC_REGIONAL_API_BASE_URL` (default `http://localhost:3000`) dan
- * prefix-nya `/api`:
+ * `EXPO_PUBLIC_REGIONAL_API_URL` (sudah termasuk prefix `/api`):
  *
  *   GET /api/provinces
  *   GET /api/cities/:provinceId
@@ -17,12 +16,11 @@
 
 import { create, isAxiosError } from 'axios';
 
-const DEFAULT_REGIONAL_API_BASE_URL = 'http://localhost:3000';
+const DEFAULT_REGIONAL_API_URL = 'https://regions-api-m3so.vercel.app/api';
 
-/** Base URL tanpa trailing slash. */
-export const REGIONAL_API_BASE_URL = (
-  process.env.EXPO_PUBLIC_REGIONAL_API_BASE_URL ??
-  DEFAULT_REGIONAL_API_BASE_URL
+/** Base URL (dengan `/api`) tanpa trailing slash. */
+export const REGIONAL_API_URL = (
+  process.env.EXPO_PUBLIC_REGIONAL_API_URL || DEFAULT_REGIONAL_API_URL
 ).replace(/\/+$/, '');
 
 export interface Region {
@@ -37,7 +35,7 @@ interface RegionsResponse {
 }
 
 const regionsApi = create({
-  baseURL: `${REGIONAL_API_BASE_URL}/api`,
+  baseURL: REGIONAL_API_URL,
   timeout: 15000,
 });
 

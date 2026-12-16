@@ -33,6 +33,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
+import { QrisDownloadButton } from '@/components/payment/qris-download-button';
+import { QrisImage } from '@/components/payment/qris-image';
 import {
   Colors,
   Fonts,
@@ -202,6 +204,10 @@ function OrderCard({
 }): React.JSX.Element {
   const [replyNotes, setReplyNotes] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  /** Aksi foto yang sedang diproses — spinner tampil di tombol yang ditekan. */
+  const [busyStatus, setBusyStatus] = useState<'CONFIRMED' | 'REJECTED' | null>(
+    null,
+  );
   const [showQr, setShowQr] = useState(false);
 
   const finished = isOrderFinished(order.status);
@@ -218,6 +224,7 @@ function OrderCard({
     const replyNote = replyNotes[image.id]?.trim();
 
     setBusyId(image.id);
+    setBusyStatus(status);
     try {
       const message = await confirmOrderImage(image.id, {
         status,
@@ -232,7 +239,27 @@ function OrderCard({
       );
     } finally {
       setBusyId(null);
+      setBusyStatus(null);
     }
+  };
+
+  /** Tolak = penjual harus membuat ulang, jadi minta konfirmasi dulu. */
+  const confirmReject = (image: OrderImageModel): void => {
+    const hasNote = Boolean(replyNotes[image.id]?.trim());
+    Alert.alert(
+      'Tolak Foto Buket?',
+      hasNote
+        ? 'Penjual akan memperbaiki buket sesuai catatanmu.'
+        : 'Sebaiknya tulis alasan di kolom catatan supaya penjual tahu apa yang perlu diperbaiki.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Tolak',
+          style: 'destructive',
+          onPress: () => void handleConfirmImage(image, 'REJECTED'),
+        },
+      ],
+    );
   };
 
   const handleConfirmReceived = async (): Promise<void> => {
@@ -404,6 +431,9 @@ function OrderCard({
 
                 {pending ? (
                   <>
+                    <Text style={styles.reviewPrompt}>
+                      Apakah buket ini sudah sesuai pesananmu?
+                    </Text>
                     <TextInput
                       value={replyNotes[image.id] ?? ''}
                       onChangeText={(value) =>
@@ -412,7 +442,7 @@ function OrderCard({
                           [image.id]: value,
                         }))
                       }
-                      placeholder="Catatan untuk penjual (opsional)…"
+                      placeholder="Catatan untuk penjual (tulis alasan bila menolak)…"
                       placeholderTextColor={Colors.outline}
                       style={styles.replyInput}
                       multiline
@@ -420,30 +450,40 @@ function OrderCard({
                     />
                     <View style={styles.imageActions}>
                       <TouchableOpacity
-                        style={[styles.acceptButton, busy && styles.buttonDisabled]}
+                        style={[
+                          styles.decisionButton,
+                          styles.rejectButton,
+                          busy && styles.buttonDisabled,
+                        ]}
                         activeOpacity={0.85}
                         disabled={busy}
-                        onPress={() => handleConfirmImage(image, 'CONFIRMED')}>
-                        {busy ? (
-                          <ActivityIndicator size="small" color={Colors.onPrimary} />
+                        accessibilityRole="button"
+                        accessibilityLabel="Tolak foto buket"
+                        onPress={() => confirmReject(image)}>
+                        {busy && busyStatus === 'REJECTED' ? (
+                          <ActivityIndicator size="small" color={Colors.error} />
                         ) : (
-                          <>
-                            <MaterialIcons
-                              name="check"
-                              size={16}
-                              color={Colors.onPrimary}
-                            />
-                            <Text style={styles.acceptLabel}>Setuju</Text>
-                          </>
+                          <MaterialIcons name="close" size={18} color={Colors.error} />
                         )}
+                        <Text style={styles.rejectLabel}>Tolak</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={[styles.rejectButton, busy && styles.buttonDisabled]}
+                        style={[
+                          styles.decisionButton,
+                          styles.acceptButton,
+                          busy && styles.buttonDisabled,
+                        ]}
                         activeOpacity={0.85}
                         disabled={busy}
-                        onPress={() => handleConfirmImage(image, 'REJECTED')}>
-                        <MaterialIcons name="close" size={16} color={Colors.error} />
-                        <Text style={styles.rejectLabel}>Tolak</Text>
+                        accessibilityRole="button"
+                        accessibilityLabel="Setujui foto buket"
+                        onPress={() => void handleConfirmImage(image, 'CONFIRMED')}>
+                        {busy && busyStatus === 'CONFIRMED' ? (
+                          <ActivityIndicator size="small" color={Colors.onPrimary} />
+                        ) : (
+                          <MaterialIcons name="check" size={18} color={Colors.onPrimary} />
+                        )}
+                        <Text style={styles.acceptLabel}>Setuju</Text>
                       </TouchableOpacity>
                     </View>
                   </>
@@ -510,9 +550,19 @@ function OrderCard({
           </View>
         ) : null}
 
+        {order.status === 'CONFIRM_RECEIVED' ? (
+          <View style={styles.hintBadge}>
+            <MaterialIcons name="inventory-2" size={16} color={Colors.secondary} />
+            <Text style={styles.hintText}>
+              Foto disetujui · menunggu penjual mengirim pesanan
+            </Text>
+          </View>
+        ) : null}
+
         {order.status === 'DELIVERY' ? (
           <TouchableOpacity
             style={[
+              styles.decisionButton,
               styles.acceptButton,
               styles.fullWidthButton,
               busyId !== null && styles.buttonDisabled,
@@ -632,12 +682,10 @@ function UnpaidQrPanel({
       ) : (
         <>
           {qrUrl ? (
-            <Image
-              source={{ uri: qrUrl }}
-              style={styles.qrImage}
-              contentFit="contain"
-              accessibilityLabel="QRIS pembayaran"
-            />
+            <QrisImage qrUrl={qrUrl} style={styles.qrImage} />
+          ) : null}
+          {qrUrl ? (
+            <QrisDownloadButton qrUrl={qrUrl} orderNumber={orderNumber} />
           ) : (
             <Text style={styles.stateText}>
               QR belum tersedia. Coba lagi beberapa saat lagi.
@@ -981,46 +1029,55 @@ const styles = StyleSheet.create({
     color: Colors.onSurfaceVariant,
   },
   replyInput: {
-    minHeight: 48,
-    borderRadius: Radius.sm,
+    minHeight: 64,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Colors.outlineVariant,
-    padding: Spacing.one,
+    backgroundColor: Colors.surfaceContainerLowest,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
     fontFamily: Fonts.body,
-    fontSize: 11,
+    fontSize: 12,
     color: Colors.onSurface,
     textAlignVertical: 'top',
+  },
+  reviewPrompt: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: 12,
+    color: Colors.onSurface,
   },
   imageActions: {
     flexDirection: 'row',
     gap: Spacing.two,
   },
-  acceptButton: {
-    justifyContent: 'center',
-    gap: Spacing.half,
-    borderRadius: Radius.full,
-    backgroundColor: Colors.secondary,
-    paddingVertical: Spacing.two,
-  },
-  acceptLabel: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: 11,
-    color: Colors.onPrimary,
-  },
-  rejectButton: {
+  /** Dasar kedua tombol: lebar sama, ikon + teks sebaris, area sentuh ≥44. */
+  decisionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.half,
+    gap: Spacing.one,
+    minHeight: 44,
     borderRadius: Radius.full,
-    borderWidth: 1,
-    borderColor: Colors.error,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    borderWidth: 1.5,
+  },
+  acceptButton: {
+    backgroundColor: Colors.secondary,
+    borderColor: Colors.secondary,
+  },
+  acceptLabel: {
+    fontFamily: Fonts.bodySemiBold,
+    fontSize: 13,
+    color: Colors.onPrimary,
+  },
+  rejectButton: {
+    backgroundColor: Colors.surfaceContainerLowest,
+    borderColor: Colors.error,
   },
   rejectLabel: {
     fontFamily: Fonts.bodySemiBold,
-    fontSize: 11,
+    fontSize: 13,
     color: Colors.error,
   },
   imageStatusBadge: {

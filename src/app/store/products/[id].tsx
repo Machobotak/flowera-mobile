@@ -4,16 +4,16 @@
  * Kontrak backend:
  *   - `POST /seller/product/create` body `{name,description,isLifeFlower,price,
  *     sub_product_categories_id,weight}` → `{data:{id}}`
- *   - `PUT /seller/product/update?product=<id>` — backend hanya memakai
- *     name/slug/description/price/isLifeFlower; kategori & berat diabaikan.
+ *   - `PUT /seller/product/update?product=<id>` body sama seperti create
+ *     (semua field opsional; kategori & berat ikut tersimpan).
  *   - `POST /seller/product/:id/images` multipart field `files`
  *   - `POST /seller/product/images/default/:imageId`
  *   - Varian: `/seller/product-variant/*` (multipart field `variants`)
  *   - Add-on: `/seller/addon-product/*` (multipart field `addon`)
  *
- * Parameter `id` = `new` untuk produk baru, selain itu numerik. Kategori hanya
- * diminta saat membuat produk karena `GET /seller/product` tidak
- * mengembalikan kategori dan update mengabaikannya.
+ * Parameter `id` = `new` untuk produk baru, selain itu numerik. Kategori
+ * produk lama dibaca dari relasi `sub_product_categories` di
+ * `GET /seller/product`.
  */
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -148,6 +148,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
         setPrice(String(found.price));
         setWeight(found.weight > 0 ? String(found.weight) : '');
         setIsLifeFlower(found.isLifeFlower);
+        setCategoryId(found.subCategoryId);
         setImages(found.images);
         setVariants(related.variants);
         setAddons(related.addons);
@@ -251,7 +252,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
       Alert.alert('Harga Produk', 'Isi harga produk lebih dari 0.');
       return;
     }
-    if (isNew && categoryId === null) {
+    if (categoryId === null) {
       Alert.alert('Kategori', 'Pilih kategori produk terlebih dahulu.');
       return;
     }
@@ -297,6 +298,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
         price: priceValue,
         weight: weightValue,
         isLifeFlower,
+        subCategoryId: categoryId,
       });
       await refreshImages();
       Alert.alert('Produk Diperbarui', 'Perubahan produk sudah disimpan.');
@@ -365,16 +367,14 @@ export default function SellerProductFormScreen(): React.JSX.Element {
               ? deleteSellerVariant(item.id)
               : deleteSellerAddon(item.id);
 
-            request
-              .then(refreshRelated)
-              .catch((deleteError) => {
-                Alert.alert(
-                  'Gagal Menghapus',
-                  deleteError instanceof Error
-                    ? deleteError.message
-                    : 'Coba lagi.',
-                );
-              });
+            request.then(refreshRelated).catch((deleteError) => {
+              Alert.alert(
+                'Gagal Menghapus',
+                deleteError instanceof Error
+                  ? deleteError.message
+                  : 'Coba lagi.',
+              );
+            });
           },
         },
       ],
@@ -468,40 +468,35 @@ export default function SellerProductFormScreen(): React.JSX.Element {
               </View>
             </View>
 
-            {isNew ? (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>
-                  Kategori <Text style={styles.required}>*</Text>
-                </Text>
-                {categories.length === 0 ? (
-                  <Text style={styles.helper}>Memuat kategori…</Text>
-                ) : (
-                  <View style={styles.chipWrap}>
-                    {categories.map((category) => {
-                      const active = categoryId === category.id;
-                      return (
-                        <TouchableOpacity
-                          key={category.id}
-                          activeOpacity={0.8}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>
+                Kategori <Text style={styles.required}>*</Text>
+              </Text>
+              {categories.length === 0 ? (
+                <Text style={styles.helper}>Memuat kategori…</Text>
+              ) : (
+                <View style={styles.chipWrap}>
+                  {categories.map((category) => {
+                    const active = categoryId === category.id;
+                    return (
+                      <TouchableOpacity
+                        key={category.id}
+                        activeOpacity={0.8}
+                        style={[styles.chip, active && styles.chipActive]}
+                        onPress={() => setCategoryId(category.id)}>
+                        <Text
                           style={[
-                            styles.chip,
-                            active && styles.chipActive,
-                          ]}
-                          onPress={() => setCategoryId(category.id)}>
-                          <Text
-                            style={[
-                              styles.chipLabel,
-                              active && styles.chipLabelActive,
-                            ]}>
-                            {category.title}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
-            ) : null}
+                            styles.chipLabel,
+                            active && styles.chipLabelActive,
+                          ]}>
+                          {category.title}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
 
             <View style={styles.card}>
               <View style={styles.cardHeaderRow}>
@@ -521,9 +516,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
                         />
                         {index === 0 ? (
                           <View style={styles.defaultBadge}>
-                            <Text style={styles.defaultBadgeText}>
-                              Utama
-                            </Text>
+                            <Text style={styles.defaultBadgeText}>Utama</Text>
                           </View>
                         ) : null}
                         <TouchableOpacity
@@ -571,9 +564,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
                         )}
                         {image.isDefault ? (
                           <View style={styles.defaultBadge}>
-                            <Text style={styles.defaultBadgeText}>
-                              Utama
-                            </Text>
+                            <Text style={styles.defaultBadgeText}>Utama</Text>
                           </View>
                         ) : null}
                       </TouchableOpacity>
@@ -582,7 +573,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
                 <TouchableOpacity
                   style={styles.addImage}
                   activeOpacity={0.8}
-                  accessibilityLabel="Ambil foto produk"
+                  accessibilityLabel="Tambah foto produk dari kamera atau galeri"
                   disabled={uploading}
                   onPress={() => setCameraOpen(true)}>
                   {uploading ? (
@@ -594,7 +585,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
                         size={22}
                         color={Colors.primary}
                       />
-                      <Text style={styles.addImageLabel}>Ambil Foto</Text>
+                      <Text style={styles.addImageLabel}>Tambah Foto</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -778,23 +769,12 @@ export default function SellerProductFormScreen(): React.JSX.Element {
               {saving ? (
                 <ActivityIndicator color={Colors.onPrimary} />
               ) : (
-                <MaterialIcons
-                  name="save"
-                  size={18}
-                  color={Colors.onPrimary}
-                />
+                <MaterialIcons name="save" size={18} color={Colors.onPrimary} />
               )}
               <Text style={styles.primaryButtonLabel}>
                 {isNew ? 'Simpan Produk' : 'Simpan Perubahan'}
               </Text>
             </TouchableOpacity>
-
-            {!isNew ? (
-              <Text style={styles.footnote}>
-                Kategori dan berat tidak dapat diubah lewat endpoint update
-                backend; hubungi admin bila perlu menyesuaikannya.
-              </Text>
-            ) : null}
           </ScrollView>
         )}
       </View>
@@ -855,7 +835,10 @@ function ItemEditorModal({
     const priceValue = Number(price.replace(/[^\d]/g, ''));
 
     if (trimmedTitle.length < 2) {
-      Alert.alert('Nama', `Nama ${isVariant ? 'varian' : 'add-on'} wajib diisi.`);
+      Alert.alert(
+        'Nama',
+        `Nama ${isVariant ? 'varian' : 'add-on'} wajib diisi.`,
+      );
       return;
     }
     if (!priceValue || priceValue <= 0) {
@@ -888,7 +871,11 @@ function ItemEditorModal({
       onRequestClose={onClose}
       statusBarTranslucent>
       <View style={styles.screen}>
-        <View style={[styles.modalHeader, { paddingTop: insets.top + Spacing.two }]}>
+        <View
+          style={[
+            styles.modalHeader,
+            { paddingTop: insets.top + Spacing.two },
+          ]}>
           <TouchableOpacity
             style={styles.modalIconButton}
             accessibilityLabel="Tutup"
@@ -896,8 +883,7 @@ function ItemEditorModal({
             <MaterialIcons name="close" size={22} color={Colors.onSurface} />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>
-            {state.item ? 'Ubah' : 'Tambah'}{' '}
-            {isVariant ? 'Varian' : 'Add-on'}
+            {state.item ? 'Ubah' : 'Tambah'} {isVariant ? 'Varian' : 'Add-on'}
           </Text>
           <View style={styles.modalIconButton} />
         </View>
@@ -913,7 +899,9 @@ function ItemEditorModal({
               label={isVariant ? 'Nama Varian' : 'Nama Add-on'}
               value={title}
               onChangeText={setTitle}
-              placeholder={isVariant ? 'mis. Ukuran Besar' : 'mis. Kartu Ucapan'}
+              placeholder={
+                isVariant ? 'mis. Ukuran Besar' : 'mis. Kartu Ucapan'
+              }
               maxLength={120}
               required
             />
@@ -963,7 +951,7 @@ function ItemEditorModal({
                   color={Colors.primary}
                 />
                 <Text style={styles.secondaryButtonLabel}>
-                  {imageUri ? 'Ganti Foto' : 'Ambil Foto'}
+                  {imageUri ? 'Ganti Foto' : 'Pilih Foto'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1225,13 +1213,6 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.5,
-  },
-  footnote: {
-    fontFamily: Fonts.body,
-    fontSize: 10,
-    lineHeight: 15,
-    color: Colors.outline,
-    textAlign: 'center',
   },
   modalHeader: {
     flexDirection: 'row',

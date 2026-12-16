@@ -1,10 +1,8 @@
 /**
  * Model keranjang Flowera — sisi klien.
  *
- * Backend `flowera-api` punya entity `Cart` tetapi **tidak ada controller**
- * untuknya (sama seperti web, yang mengarahkan `/cart` ke halaman
- * "coming soon"). Jadi isi keranjang hidup di memori aplikasi saja dan
- * dikonversi ke payload `POST /api/user/order/checkout` saat checkout.
+ * Isi keranjang disimpan di server (`/api/user/cart`, lihat `cart-api.ts`)
+ * dan dikonversi ke payload `POST /api/user/order/checkout` saat checkout.
  */
 
 export interface CartAddon {
@@ -15,7 +13,9 @@ export interface CartAddon {
 }
 
 export interface CartItem {
-  /** Kunci unik baris: produk + varian + kombinasi addon. */
+  /** ID baris `CART` di server. */
+  id: number;
+  /** Kunci unik baris untuk UI (= `String(id)`). */
   key: string;
   productId: number;
   variantId: number | null;
@@ -27,7 +27,7 @@ export interface CartItem {
   unitPrice: number;
   addons: CartAddon[];
   quantity: number;
-  /** Berat satuan dalam gram; backend memakai `product.weight ?? 1000`. */
+  /** Berat satuan dalam gram (berat produk, 1000 g bila kosong). */
   weightGram: number;
   image: string | null;
 }

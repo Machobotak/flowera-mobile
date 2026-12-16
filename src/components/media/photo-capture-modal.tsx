@@ -9,6 +9,10 @@
  * Alur: buka modal → izin kamera diminta otomatis → preview → jepret →
  * pratinjau hasil → "Pakai Foto" / "Ambil Ulang".
  *
+ * Tombol "Galeri" (expo-image-picker) tersedia di layar kamera dan di layar
+ * izin kamera, jadi foto tetap bisa dipilih walau akses kamera ditolak.
+ * Foto galeri masuk ke pratinjau yang sama sebelum dipakai.
+ *
  * CameraView hanya dipasang saat preview dibutuhkan; begitu foto diambil
  * komponen kamera dilepas (expo hanya mendukung satu preview aktif).
  */
@@ -16,6 +20,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { Image } from 'expo-image';
+import { launchImageLibraryAsync } from 'expo-image-picker';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -58,8 +63,41 @@ export default function PhotoCaptureModal({
   const [capturedUri, setCapturedUri] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isPicking, setIsPicking] = useState(false);
+  /** Asal foto di pratinjau — menentukan aksi "ulang" (kamera vs galeri). */
+  const [source, setSource] = useState<'camera' | 'gallery'>('camera');
+
+  const handlePickFromGallery = async (): Promise<void> => {
+    if (isPicking) return;
+
+    setIsPicking(true);
+    try {
+      // Photo picker sistem tidak butuh izin galeri di Android/iOS.
+      const result = await launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+      });
+      const uri = result.canceled ? null : result.assets?.[0]?.uri;
+      if (uri) {
+        setSource('gallery');
+        setCapturedUri(uri);
+      }
+    } catch (error) {
+      console.warn('[gallery] gagal memilih foto', error);
+      Alert.alert('Gagal Membuka Galeri', 'Coba lagi beberapa saat.');
+    } finally {
+      setIsPicking(false);
+    }
+  };
+
+  const handleRetake = (): void => {
+    setCameraReady(false);
+    setCapturedUri(null);
+    if (source === 'gallery') void handlePickFromGallery();
+  };
 
   const handleClose = (): void => {
+    setSource('camera');
     setCapturedUri(null);
     setFacing('back');
     setCameraReady(false);
@@ -115,6 +153,7 @@ export default function PhotoCaptureModal({
     setIsCapturing(true);
     try {
       const photo = await camera.takePictureAsync({ quality: 0.85 });
+      setSource('camera');
       setCapturedUri(
         Platform.OS === 'web' && !photo.uri.startsWith('data:')
           ? `data:image/jpeg;base64,${photo.uri}`
@@ -171,7 +210,54 @@ export default function PhotoCaptureModal({
       onRequestClose={handleClose}
       statusBarTranslucent>
       <View style={styles.container}>
-        {!permission ? (
+        {capturedUri ? (
+          <View style={styles.preview}>
+            <Image
+              source={{ uri: capturedUri }}
+              style={styles.previewImage}
+              contentFit="contain"
+              transition={150}
+            />
+            <View
+              style={[
+                styles.previewActions,
+                { paddingBottom: insets.bottom + Spacing.five },
+              ]}>
+              <TouchableOpacity
+                style={styles.secondaryAction}
+                activeOpacity={0.85}
+                disabled={isSaving || isPicking}
+                onPress={handleRetake}>
+                <MaterialIcons
+                  name={source === 'gallery' ? 'photo-library' : 'replay'}
+                  size={20}
+                  color={Colors.onPrimary}
+                />
+                <Text style={styles.actionText}>
+                  {source === 'gallery' ? 'Pilih Lagi' : 'Ambil Ulang'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.primaryAction}
+                activeOpacity={0.85}
+                disabled={isSaving}
+                onPress={handleSave}>
+                {isSaving ? (
+                  <ActivityIndicator color={Colors.onPrimary} />
+                ) : (
+                  <MaterialIcons
+                    name="check"
+                    size={20}
+                    color={Colors.onPrimary}
+                  />
+                )}
+                <Text style={styles.actionText}>
+                  {isSaving ? 'Memproses…' : 'Pakai Foto'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : !permission ? (
           <View style={styles.centered}>
             <ActivityIndicator color={Colors.onPrimary} />
             <Text style={styles.permissionMessage}>Menyiapkan kamera…</Text>
@@ -208,59 +294,27 @@ export default function PhotoCaptureModal({
               <Text style={styles.actionText}>{permissionActionLabel}</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              style={styles.secondaryAction}
+              activeOpacity={0.85}
+              disabled={isPicking}
+              onPress={() => void handlePickFromGallery()}>
+              {isPicking ? (
+                <ActivityIndicator color={Colors.onPrimary} />
+              ) : (
+                <MaterialIcons
+                  name="photo-library"
+                  size={20}
+                  color={Colors.onPrimary}
+                />
+              )}
+              <Text style={styles.actionText}>Pilih dari Galeri</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
               style={styles.cancelButton}
               activeOpacity={0.7}
               onPress={handleClose}>
               <Text style={styles.cancelText}>Batal</Text>
             </TouchableOpacity>
-          </View>
-        ) : capturedUri ? (
-          <View style={styles.preview}>
-            <Image
-              source={{ uri: capturedUri }}
-              style={styles.previewImage}
-              contentFit="contain"
-              transition={150}
-            />
-            <View
-              style={[
-                styles.previewActions,
-                { paddingBottom: insets.bottom + Spacing.five },
-              ]}>
-              <TouchableOpacity
-                style={styles.secondaryAction}
-                activeOpacity={0.85}
-                disabled={isSaving}
-                onPress={() => {
-                  setCameraReady(false);
-                  setCapturedUri(null);
-                }}>
-                <MaterialIcons
-                  name="replay"
-                  size={20}
-                  color={Colors.onPrimary}
-                />
-                <Text style={styles.actionText}>Ambil Ulang</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.primaryAction}
-                activeOpacity={0.85}
-                disabled={isSaving}
-                onPress={handleSave}>
-                {isSaving ? (
-                  <ActivityIndicator color={Colors.onPrimary} />
-                ) : (
-                  <MaterialIcons
-                    name="check"
-                    size={20}
-                    color={Colors.onPrimary}
-                  />
-                )}
-                <Text style={styles.actionText}>
-                  {isSaving ? 'Memproses…' : 'Pakai Foto'}
-                </Text>
-              </TouchableOpacity>
-            </View>
           </View>
         ) : (
           <View style={styles.cameraContainer}>
@@ -313,6 +367,24 @@ export default function PhotoCaptureModal({
                 { paddingBottom: insets.bottom + Spacing.five },
               ]}>
               <TouchableOpacity
+                style={styles.sideButton}
+                activeOpacity={0.85}
+                disabled={isPicking || isCapturing}
+                accessibilityRole="button"
+                accessibilityLabel="Pilih dari galeri"
+                onPress={() => void handlePickFromGallery()}>
+                {isPicking ? (
+                  <ActivityIndicator color={Colors.onPrimary} />
+                ) : (
+                  <MaterialIcons
+                    name="photo-library"
+                    size={24}
+                    color={Colors.onPrimary}
+                  />
+                )}
+                <Text style={styles.sideLabel}>Galeri</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={[
                   styles.shutter,
                   (!cameraReady || isCapturing) && styles.shutterDisabled,
@@ -328,6 +400,8 @@ export default function PhotoCaptureModal({
                   <View style={styles.shutterInner} />
                 )}
               </TouchableOpacity>
+              {/* Penyeimbang supaya tombol jepret tetap di tengah. */}
+              <View style={styles.sideButton} />
             </View>
           </View>
         )}
@@ -434,7 +508,20 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+  sideButton: {
+    width: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  sideLabel: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 11,
+    color: Colors.onPrimary,
   },
   shutter: {
     width: 76,

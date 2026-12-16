@@ -1,18 +1,18 @@
 /**
- * Layar keranjang — mobile-only (web mengarahkan `/cart` ke "coming soon",
- * dan backend tidak punya controller `/cart`). Isi keranjang berasal dari
- * `CartProvider` (`src/data/cart/cart-context.tsx`).
- *
- * Semua perhitungan di sini hanya untuk tampilan; harga final dihitung ulang
- * backend saat checkout-preview/checkout.
+ * Layar keranjang. Isi keranjang berasal dari `CartProvider`
+ * (`src/data/cart/cart-context.tsx`) yang tersinkron dengan
+ * `/api/user/cart`; harga per baris dihitung server dari database.
+ * Harga final tetap dihitung ulang backend saat checkout-preview/checkout.
  */
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import React from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,6 +23,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
 import { goToLogin } from '@/auth/login-guard';
+import {
+  CartItemOptionsSheet,
+  EditOptionsButton,
+} from '@/components/cart/cart-item-options-sheet';
 import {
   Colors,
   Fonts,
@@ -35,16 +39,39 @@ import {
 import { useCart } from '@/data/cart/cart-context';
 import { cartLineTotal, type CartItem } from '@/data/cart/types';
 import { formatRupiah } from '@/utils/format';
+import { goBackOr } from '@/utils/navigation';
 
 export default function CartScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { items, subtotal, itemCount, setQuantity, removeItem } = useCart();
+  const {
+    items,
+    subtotal,
+    itemCount,
+    loading,
+    error,
+    refresh,
+    setQuantity,
+    removeItem,
+  } = useCart();
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const editingItem = items.find((item) => item.key === editingKey) ?? null;
+
+  // Muat ulang tiap layar dibuka: harga/stok bisa berubah di toko.
+  useFocusEffect(
+    useCallback(() => {
+      if (user) void refresh();
+    }, [user, refresh]),
+  );
 
   const confirmRemove = (item: CartItem): void => {
     Alert.alert('Hapus Item', `Hapus "${item.productName}" dari keranjang?`, [
       { text: 'Batal', style: 'cancel' },
-      { text: 'Hapus', style: 'destructive', onPress: () => removeItem(item.key) },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: () => removeItem(item.key),
+      },
     ]);
   };
 
@@ -59,7 +86,7 @@ export default function CartScreen(): React.JSX.Element {
         <TouchableOpacity
           style={styles.iconButton}
           activeOpacity={0.7}
-          onPress={() => router.back()}
+          onPress={() => goBackOr()}
           accessibilityLabel="Kembali">
           <MaterialIcons name="arrow-back" size={22} color={Colors.onSurface} />
         </TouchableOpacity>
@@ -71,17 +98,42 @@ export default function CartScreen(): React.JSX.Element {
 
       {!user ? (
         <View style={styles.emptyBox}>
-          <MaterialIcons name="lock-outline" size={48} color={Colors.outlineVariant} />
+          <MaterialIcons
+            name="lock-outline"
+            size={48}
+            color={Colors.outlineVariant}
+          />
           <Text style={styles.emptyTitle}>Masuk dulu ya</Text>
           <Text style={styles.emptyText}>
-            Keranjang hanya tersedia setelah masuk ke akun Flowera, supaya isinya
-            tersimpan di pesananmu.
+            Keranjang hanya tersedia setelah masuk ke akun Flowera, supaya
+            isinya tersimpan di pesananmu.
           </Text>
           <TouchableOpacity
             style={styles.primaryButton}
             activeOpacity={0.85}
             onPress={() => goToLogin('/cart')}>
             <Text style={styles.primaryButtonLabel}>Masuk / Daftar</Text>
+          </TouchableOpacity>
+        </View>
+      ) : items.length === 0 && loading ? (
+        <View style={styles.emptyBox}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.emptyText}>Memuat keranjang…</Text>
+        </View>
+      ) : items.length === 0 && error ? (
+        <View style={styles.emptyBox}>
+          <MaterialIcons
+            name="error-outline"
+            size={48}
+            color={Colors.outlineVariant}
+          />
+          <Text style={styles.emptyTitle}>Gagal Memuat</Text>
+          <Text style={styles.emptyText}>{error}</Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            activeOpacity={0.85}
+            onPress={() => void refresh()}>
+            <Text style={styles.primaryButtonLabel}>Coba Lagi</Text>
           </TouchableOpacity>
         </View>
       ) : items.length === 0 ? (
@@ -109,7 +161,25 @@ export default function CartScreen(): React.JSX.Element {
               styles.content,
               { paddingBottom: 150 + insets.bottom },
             ]}
+            refreshControl={
+              <RefreshControl
+                refreshing={loading}
+                onRefresh={() => void refresh()}
+                colors={[Colors.primary]}
+                tintColor={Colors.primary}
+              />
+            }
             showsVerticalScrollIndicator={false}>
+            {error ? (
+              <View style={styles.errorBanner}>
+                <MaterialIcons
+                  name="error-outline"
+                  size={16}
+                  color={Colors.error}
+                />
+                <Text style={styles.errorBannerText}>{error}</Text>
+              </View>
+            ) : null}
             {items.map((item) => (
               <View key={item.key} style={styles.card}>
                 <View style={styles.cardTop}>
@@ -128,7 +198,9 @@ export default function CartScreen(): React.JSX.Element {
                       {item.productName}
                     </Text>
                     {item.variantTitle ? (
-                      <Text style={styles.variant}>Varian: {item.variantTitle}</Text>
+                      <Text style={styles.variant}>
+                        Varian: {item.variantTitle}
+                      </Text>
                     ) : null}
                     <Text style={styles.store} numberOfLines={1}>
                       {item.storeName}
@@ -137,10 +209,16 @@ export default function CartScreen(): React.JSX.Element {
                       {formatRupiah(item.unitPrice)}
                       {item.addons.length > 0
                         ? ` + ${formatRupiah(
-                            item.addons.reduce((sum, addon) => sum + addon.price, 0),
+                            item.addons.reduce(
+                              (sum, addon) => sum + addon.price,
+                              0,
+                            ),
                           )} add-on`
                         : ''}
                     </Text>
+                    <EditOptionsButton
+                      onPress={() => setEditingKey(item.key)}
+                    />
                   </View>
                   <TouchableOpacity
                     style={styles.removeButton}
@@ -184,7 +262,11 @@ export default function CartScreen(): React.JSX.Element {
                       activeOpacity={0.7}
                       onPress={() => setQuantity(item.key, item.quantity + 1)}
                       accessibilityLabel="Tambah jumlah">
-                      <MaterialIcons name="add" size={18} color={Colors.primary} />
+                      <MaterialIcons
+                        name="add"
+                        size={18}
+                        color={Colors.primary}
+                      />
                     </TouchableOpacity>
                   </View>
                   <Text style={styles.lineTotal}>
@@ -221,11 +303,30 @@ export default function CartScreen(): React.JSX.Element {
           </View>
         </>
       )}
+
+      <CartItemOptionsSheet
+        item={editingItem}
+        onClose={() => setEditingKey(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    padding: Spacing.two,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.errorContainer,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: Colors.error,
+  },
   screen: {
     flex: 1,
     backgroundColor: Colors.background,

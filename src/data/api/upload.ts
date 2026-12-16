@@ -33,6 +33,25 @@ function fileName(file: LocalImage, index: number): string {
   return hasExtension ? fromUri : `flowera-${Date.now()}-${index}.jpg`;
 }
 
+const MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
+
+/** Foto galeri bisa PNG/WebP/HEIC; kamera selalu JPEG. */
+function mimeType(file: LocalImage, name: string): string {
+  if (file.type) return file.type;
+  const dataMime = /^data:([^;,]+)/i.exec(file.uri)?.[1];
+  if (dataMime) return dataMime;
+  const extension = name.split('.').pop()?.toLowerCase() ?? '';
+  return MIME_BY_EXTENSION[extension] ?? 'image/jpeg';
+}
+
 /** Bangun FormData dari daftar gambar + field tambahan (opsional). */
 export async function buildImageFormData(
   field: string,
@@ -49,7 +68,7 @@ export async function buildImageFormData(
 
   for (const [index, file] of files.entries()) {
     const name = fileName(file, index);
-    const type = file.type ?? 'image/jpeg';
+    const type = mimeType(file, name);
 
     if (Platform.OS === 'web') {
       const response = await fetch(file.uri);

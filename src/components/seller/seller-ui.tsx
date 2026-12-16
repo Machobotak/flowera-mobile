@@ -7,7 +7,7 @@
  */
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Link, router } from 'expo-router';
+import { Link } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
+import { goBackOr } from '@/utils/navigation';
 import {
   Colors,
   Fonts,
@@ -58,7 +59,7 @@ export function SellerHeader({
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Kembali"
-            onPress={() => router.back()}>
+            onPress={() => goBackOr()}>
             <MaterialIcons
               name="arrow-back"
               size={22}

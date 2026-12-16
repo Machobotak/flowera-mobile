@@ -44,7 +44,14 @@ import {
 } from '@/data/seller/seller-order-api';
 import { formatDate, formatRupiah } from '@/utils/format';
 
-type FilterKey = 'all' | 'new' | 'work' | 'confirm' | 'shipped' | 'done';
+type FilterKey =
+  | 'all'
+  | 'new'
+  | 'work'
+  | 'confirm'
+  | 'ready'
+  | 'shipped'
+  | 'done';
 
 const FILTERS: { key: FilterKey; label: string; statuses: string[] | null }[] = [
   { key: 'all', label: 'Semua', statuses: null },
@@ -57,8 +64,10 @@ const FILTERS: { key: FilterKey; label: string; statuses: string[] | null }[] = 
   {
     key: 'confirm',
     label: 'Menunggu Buyer',
-    statuses: ['CONFIRM_USER', 'CONFIRM_RECEIVED'],
+    statuses: ['CONFIRM_USER'],
   },
+  // Foto disetujui pembeli; seller yang mengubah ke DELIVERY saat mengirim.
+  { key: 'ready', label: 'Siap Kirim', statuses: ['CONFIRM_RECEIVED'] },
   { key: 'shipped', label: 'Dikirim', statuses: ['DELIVERY'] },
   { key: 'done', label: 'Selesai', statuses: ['DITERIMA'] },
 ];
@@ -122,6 +131,7 @@ export default function SellerOrdersScreen(): React.JSX.Element {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
           contentContainerStyle={styles.filterRow}>
           {FILTERS.map((item) => {
             const active = item.key === filter;
@@ -253,6 +263,11 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  /** ScrollView default `flexGrow: 1` — tanpa ini baris chip memakan setengah layar. */
+  filterScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
   filterRow: {
     paddingHorizontal: MarginMobile,

@@ -306,12 +306,13 @@ export async function placeOrder(
   items: CheckoutItemInput[],
   selectedShipping: Record<number, ShippingOption>,
   note?: string,
+  paymentMethod: string = 'QRIS',
   client: AxiosInstance = api,
 ): Promise<CreatedOrder> {
   try {
     const { data } = await client.post<ApiCheckoutResponse>(
       '/user/order/checkout',
-      { ...basePayload(addressId, items, selectedShipping, note), paymentMethod: 'QRIS' },
+      { ...basePayload(addressId, items, selectedShipping, note), paymentMethod },
     );
 
     if (!data.data) {

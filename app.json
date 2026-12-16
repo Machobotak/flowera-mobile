@@ -42,10 +42,17 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Izinkan Flowera mengakses galeri untuk memilih foto produk, logo toko, dan foto profil.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-media-library",
         {
           "photosPermission": false,
-          "savePhotosPermission": "Izinkan Flowera menyimpan foto profil ke galeri.",
+          "savePhotosPermission": "Izinkan Flowera menyimpan foto profil dan QRIS pembayaran ke galeri.",
           "granularPermissions": [
             "photo"
           ]
