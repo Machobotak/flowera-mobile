@@ -11,8 +11,9 @@ import { CartProvider } from '@/data/cart/cart-context';
 import {
   ensureNotificationPermission,
   listenForNotificationTaps,
-  type NotificationScreen,
+  type NotificationTarget,
 } from '@/notifications/notifications';
+import { PushRegistrar } from '@/notifications/push-registrar';
 import { installWebAlertPolyfill } from '@/utils/web-alert-polyfill';
 
 /**
@@ -36,7 +37,7 @@ installWebAlertPolyfill();
 export default function RootLayout() {
   const rootNavigationState = useRootNavigationState();
   const rootNavigationKeyRef = useRef(rootNavigationState?.key);
-  const pendingNotificationScreenRef = useRef<NotificationScreen | null>(null);
+  const pendingNotificationRef = useRef<NotificationTarget | null>(null);
   const [loaded, error] = useFonts({
     PlayfairDisplay_400Regular: require('@/assets/fonts/PlayfairDisplay_400Regular.ttf'),
     PlayfairDisplay_500Medium: require('@/assets/fonts/PlayfairDisplay_500Medium.ttf'),
@@ -63,11 +64,11 @@ export default function RootLayout() {
     // Response tap yang diterima saat startup ditahan sampai navigator siap.
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
-    void listenForNotificationTaps((screen) => {
+    void listenForNotificationTaps((target) => {
       if (rootNavigationKeyRef.current) {
-        openNotificationScreen(screen);
+        openNotification(target);
       } else {
-        pendingNotificationScreenRef.current = screen;
+        pendingNotificationRef.current = target;
       }
     }).then((cleanup) => {
       if (cancelled) cleanup();
@@ -81,11 +82,11 @@ export default function RootLayout() {
   }, [loaded, error]);
 
   useEffect(() => {
-    const pendingScreen = pendingNotificationScreenRef.current;
-    if (!pendingScreen || !rootNavigationState?.key) return;
+    const pending = pendingNotificationRef.current;
+    if (!pending || !rootNavigationState?.key) return;
 
-    pendingNotificationScreenRef.current = null;
-    openNotificationScreen(pendingScreen);
+    pendingNotificationRef.current = null;
+    openNotification(pending);
   }, [rootNavigationState?.key]);
 
   // Tahan splash screen sampai font siap supaya teks tidak "berkedip".
@@ -96,6 +97,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <CartProvider>
+        <PushRegistrar />
         <StatusBar style="dark" />
         <Stack
           screenOptions={{
@@ -125,8 +127,19 @@ export default function RootLayout() {
   );
 }
 
-function openNotificationScreen(screen: NotificationScreen): void {
-  if (screen === 'login') {
-    router.navigate({ pathname: '/login', params: { registered: '1' } });
+function openNotification(target: NotificationTarget): void {
+  switch (target.screen) {
+    case 'login':
+      router.navigate({ pathname: '/login', params: { registered: '1' } });
+      return;
+    case 'buyer-order':
+      router.navigate('/(tabs)/orders');
+      return;
+    case 'seller-order':
+      // `push` supaya detail pesanan terbuka walau layar pesanan sudah tampil.
+      router.push({
+        pathname: '/store/orders',
+        params: { orderId: String(target.orderId) },
+      });
   }
 }

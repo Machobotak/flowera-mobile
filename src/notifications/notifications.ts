@@ -1,6 +1,8 @@
 /**
- * Notifikasi lokal Flowera (bukan push dari server) — dipakai untuk konfirmasi
- * registrasi.
+ * Notifikasi Flowera:
+ *   - lokal: konfirmasi registrasi akun;
+ *   - push dari server: status pesanan, lewat Expo Push API. Butuh build
+ *     sendiri (Expo Go Android tidak mendukung push) dan `google-services.json`.
  *
  * `expo-notifications` dimuat secara lazy: di Expo Go Android SDK 58, membuka
  * project lain dalam sesi Expo Go yang sama bisa menghilangkan native module
@@ -12,6 +14,7 @@
  */
 
 import { PermissionStatus } from 'expo';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type * as ExpoNotifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
@@ -25,12 +28,19 @@ export type NotificationPermission =
 
 const SUPPORTED = Platform.OS === 'android' || Platform.OS === 'ios';
 const ACCOUNT_CHANNEL_ID = 'account';
+/** Harus sama dengan `ORDER_CHANNEL_ID` di backend. */
+const ORDER_CHANNEL_ID = 'orders';
+const IS_EXPO_GO =
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 type NotificationsModule = typeof ExpoNotifications;
 type NotificationPermissionsStatus =
   ExpoNotifications.NotificationPermissionsStatus;
 
 /** Layar yang bisa dibuka dari tap notifikasi. */
-export type NotificationScreen = 'login';
+export type NotificationTarget =
+  | { screen: 'login' }
+  | { screen: 'buyer-order' }
+  | { screen: 'seller-order'; orderId: number };
 
 let notificationsPromise: Promise<NotificationsModule | null> | null = null;
 
@@ -84,6 +94,13 @@ async function createAndroidChannel(
     await Notifications.setNotificationChannelAsync(ACCOUNT_CHANNEL_ID, {
       name: 'Akun',
       description: 'Pemberitahuan aktivitas akun Flowera.',
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+    // Android tidak menampilkan push yang channel-nya belum ada di perangkat.
+    await Notifications.setNotificationChannelAsync(ORDER_CHANNEL_ID, {
+      name: 'Pesanan',
+      description:
+        'Status pesanan: pembayaran, konfirmasi penjual, pengerjaan, dan pengiriman.',
       importance: Notifications.AndroidImportance.HIGH,
     });
     return true;
@@ -158,11 +175,73 @@ export function ensureNotificationPermission(): Promise<NotificationPermission> 
   return startupCheck;
 }
 
-function readScreen(
-  response: ExpoNotifications.NotificationResponse,
-): NotificationScreen | null {
-  const data = response.notification.request.content.data;
-  return data?.screen === 'login' ? 'login' : null;
+/* ──────────────────────────── Push status pesanan ──────────────────────────── */
+
+/**
+ * Expo push token perangkat ini, atau `null` bila push tidak tersedia (web,
+ * Expo Go Android, izin ditolak, atau FCM belum disiapkan di build ini).
+ */
+export async function getPushToken(): Promise<string | null> {
+  if (Platform.OS === 'android' && IS_EXPO_GO) return null;
+
+  const Notifications = await loadNotifications();
+  if (!Notifications) return null;
+
+  // Prompt izin hanya muncul sekali, dari pengecekan saat aplikasi dibuka.
+  await ensureNotificationPermission();
+  if ((await readPermission(Notifications)) !== 'granted') return null;
+
+  const projectId: unknown = Constants.expoConfig?.extra?.eas?.projectId;
+  if (typeof projectId !== 'string') return null;
+
+  try {
+    return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+  } catch (error) {
+    devWarn('Token push tidak tersedia:', error);
+    return null;
+  }
+}
+
+/** FCM/APNs bisa merotasi token perangkat; Expo token ikut berganti. */
+export async function listenForPushTokenChanges(
+  onChange: () => void,
+): Promise<() => void> {
+  if (Platform.OS === 'android' && IS_EXPO_GO) return () => {};
+
+  const Notifications = await loadNotifications();
+  if (!Notifications) return () => {};
+
+  const subscription = Notifications.addPushTokenListener(onChange);
+  return () => subscription.remove();
+}
+
+const orderPushListeners = new Set<() => void>();
+
+/** Dipanggil saat push status pesanan masuk ketika aplikasi terbuka. */
+export function subscribeOrderPush(listener: () => void): () => void {
+  orderPushListeners.add(listener);
+  return () => {
+    orderPushListeners.delete(listener);
+  };
+}
+
+/**
+ * `data` notifikasi → layar tujuan. Path `url` dari backend mengikuti rute
+ * aplikasi praktikum, jadi tujuan dihitung dari `audience` dan `orderId`.
+ */
+function readTarget(data: unknown): NotificationTarget | null {
+  if (!data || typeof data !== 'object') return null;
+  const value = data as Record<string, unknown>;
+
+  if (value.screen === 'login') return { screen: 'login' };
+  if (value.type !== 'order_status') return null;
+  if (value.audience !== 'seller') return { screen: 'buyer-order' };
+
+  // Data dari FCM bisa tiba sebagai string.
+  const orderId = Number(value.orderId);
+  return Number.isInteger(orderId) && orderId > 0
+    ? { screen: 'seller-order', orderId }
+    : null;
 }
 
 /**
@@ -171,7 +250,7 @@ function readScreen(
  * Mengembalikan fungsi cleanup; no-op bila modul notifikasi tidak tersedia.
  */
 export async function listenForNotificationTaps(
-  onOpen: (screen: NotificationScreen) => void,
+  onOpen: (target: NotificationTarget) => void,
 ): Promise<() => void> {
   const Notifications = await loadNotifications();
   if (!Notifications) return () => {};
@@ -184,12 +263,20 @@ export async function listenForNotificationTaps(
     if (handled.has(id)) return;
     handled.add(id);
 
-    const screen = readScreen(response);
-    if (screen) onOpen(screen);
+    const target = readTarget(response.notification.request.content.data);
+    if (target) onOpen(target);
   };
 
   const subscription =
     Notifications.addNotificationResponseReceivedListener(handle);
+  const receivedSubscription = Notifications.addNotificationReceivedListener(
+    (notification) => {
+      const target = readTarget(notification.request.content.data);
+      if (target && target.screen !== 'login') {
+        orderPushListeners.forEach((listener) => listener());
+      }
+    },
+  );
 
   try {
     const last = Notifications.getLastNotificationResponse();
@@ -201,7 +288,10 @@ export async function listenForNotificationTaps(
     devWarn('Gagal membaca tap notifikasi terakhir:', error);
   }
 
-  return () => subscription.remove();
+  return () => {
+    subscription.remove();
+    receivedSubscription.remove();
+  };
 }
 
 /**

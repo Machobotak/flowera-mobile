@@ -9,6 +9,8 @@
  *   3. ringkasan (`POST /user/order/checkout-preview`) — harga final dihitung
  *      server; grand total = `estimated_total` + ongkir pilihan (backend tidak
  *      mengirim `grand_total`),
+ *   3b. waktu pengiriman — secepatnya atau booking tanggal tertentu, bila
+ *      preview mengirim aturan `booking`,
  *   4. buat pesanan (`POST /user/order/checkout`) dengan metode bayar pilihan
  *      (`src/data/payment/payment-methods.ts`) → QRIS + hitung mundur,
  *   5. `GET /payment/status/:orderNumber` untuk cek status manual.
@@ -39,6 +41,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
+import { BookingInfo } from '@/components/booking/booking-info';
+import { DeliverySchedule } from '@/components/booking/delivery-schedule';
 import {
   CartItemOptionsSheet,
   EditOptionsButton,
@@ -58,6 +62,7 @@ import { listAddresses } from '@/data/address/address-api';
 import type { UserAddress } from '@/data/address/types';
 import { useCart } from '@/data/cart/cart-context';
 import { cartLineTotal } from '@/data/cart/types';
+import { getBookingRange } from '@/data/order/booking';
 import {
   fetchShippingOptions,
   placeOrder,
@@ -79,6 +84,8 @@ import {
 import { useCountdown } from '@/hooks/use-countdown';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { formatRupiah } from '@/utils/format';
+import { imageSource } from '@/utils/image-source';
+import { addDays, formatIsoDate } from '@/utils/iso-date';
 import { goBackOr } from '@/utils/navigation';
 
 const PAYMENT_SUCCESS_STATES = ['settlement', 'capture'];
@@ -183,6 +190,8 @@ export default function CheckoutScreen(): React.JSX.Element {
   );
 
   const [note, setNote] = useState('');
+  const [wantsBooking, setWantsBooking] = useState(false);
+  const [bookingDate, setBookingDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>(
     DEFAULT_PAYMENT_METHOD,
   );
@@ -344,8 +353,26 @@ export default function CheckoutScreen(): React.JSX.Element {
   const shippingTotal = shippingTotalOf(selectedShipping);
   const grandTotal = itemsTotal + serviceFee + shippingTotal;
 
+  /* ── Booking ── */
+  const bookingRange = preview?.booking
+    ? getBookingRange(
+        preview.booking,
+        Object.values(selectedShipping).map((option) => option.etd),
+      )
+    : null;
+  const isBooking = wantsBooking && bookingRange !== null;
+  let bookingError: string | null = null;
+  if (isBooking && !bookingDate) {
+    bookingError = 'Pilih tanggal booking dulu.';
+  } else if (isBooking && bookingDate < bookingRange.earliest) {
+    bookingError = `Kurir ini paling cepat tiba ${formatIsoDate(bookingRange.earliest)}. Ganti tanggal atau kurirnya.`;
+  } else if (isBooking && bookingDate > bookingRange.latest) {
+    bookingError = `Tanggal booking paling jauh ${formatIsoDate(bookingRange.latest)}.`;
+  }
+
   const canPlaceOrder =
     !placing &&
+    bookingError === null &&
     !!getPaymentMethod(paymentMethod)?.available &&
     !!addressId &&
     shippingReady &&
@@ -365,6 +392,7 @@ export default function CheckoutScreen(): React.JSX.Element {
         selectedShipping,
         note || undefined,
         paymentMethod,
+        isBooking ? bookingDate : undefined,
       );
 
       setCreatedOrder(order);
@@ -533,6 +561,14 @@ export default function CheckoutScreen(): React.JSX.Element {
               </Text>
             </View>
 
+            {isBooking ? (
+              <BookingInfo
+                status="UNPAID"
+                deliveryDate={bookingDate}
+                workStartDate={addDays(bookingDate, -bookingRange.leadDays)}
+              />
+            ) : null}
+
             {paid ? (
               <View style={styles.paidBadge}>
                 <MaterialIcons
@@ -667,11 +703,7 @@ export default function CheckoutScreen(): React.JSX.Element {
                   {storeItems.map((item) => (
                     <View key={item.key} style={styles.itemRow}>
                       <Image
-                        source={{
-                          uri:
-                            item.image ??
-                            'https://ui-avatars.com/api/?name=Flowera&background=8c4a5c&color=fff',
-                        }}
+                        source={imageSource(item.image)}
                         style={styles.itemImage}
                         contentFit="cover"
                       />
@@ -796,6 +828,22 @@ export default function CheckoutScreen(): React.JSX.Element {
               </View>
             ) : null}
 
+            {/* Waktu pengiriman */}
+            {bookingRange ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Waktu Pengiriman</Text>
+                <DeliverySchedule
+                  range={bookingRange}
+                  enabled={isBooking}
+                  date={bookingDate}
+                  error={bookingError}
+                  disabled={placing}
+                  onToggle={setWantsBooking}
+                  onSelectDate={setBookingDate}
+                />
+              </View>
+            ) : null}
+
             {/* Metode pembayaran */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Metode Pembayaran</Text>
@@ -905,6 +953,9 @@ export default function CheckoutScreen(): React.JSX.Element {
               ) : null}
               {previewError ? (
                 <Text style={styles.errorText}>{previewError}</Text>
+              ) : null}
+              {isBooking && !bookingDate ? (
+                <Text style={styles.summaryHint}>{bookingError}</Text>
               ) : null}
               {orderError ? (
                 <Text style={styles.errorText}>{orderError}</Text>

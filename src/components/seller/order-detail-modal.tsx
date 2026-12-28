@@ -26,6 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BookingInfo } from '@/components/booking/booking-info';
 import PhotoCaptureModal from '@/components/media/photo-capture-modal';
 import LabeledInput from '@/components/profile/labeled-input';
 import { SellerState, SellerStatusBadge } from '@/components/seller/seller-ui';
@@ -36,10 +37,12 @@ import {
   Radius,
   Spacing,
 } from '@/constants/theme';
+import { isBookingScheduled } from '@/data/order/booking';
 import {
   fetchSellerOrderDetail,
   updateSellerOrderStatus,
   uploadSellerOrderImage,
+  type SellerOrderAddress,
   type SellerOrderDetail,
 } from '@/data/seller/seller-order-api';
 import {
@@ -48,9 +51,13 @@ import {
   getSellerTransitions,
 } from '@/data/seller/seller-order-status';
 import { formatDateTime, formatRupiah } from '@/utils/format';
+import { imageSource } from '@/utils/image-source';
+import { formatIsoDate } from '@/utils/iso-date';
 
 interface SellerOrderDetailModalProps {
   orderId: number | null;
+  /** Alamat dari `GET /seller/order`; endpoint detail tidak mengirimnya. */
+  address: SellerOrderAddress | null;
   onClose: () => void;
   /** Dipanggil setelah status/foto berubah agar daftar ikut diperbarui. */
   onChanged: () => void;
@@ -64,6 +71,7 @@ interface DetailState {
 
 export default function SellerOrderDetailModal({
   orderId,
+  address: listAddress,
   onClose,
   onChanged,
 }: SellerOrderDetailModalProps): React.JSX.Element {
@@ -174,11 +182,18 @@ export default function SellerOrderDetailModal({
     onClose();
   };
 
+  const address = detail?.address ?? listAddress;
   const status = detail?.status ?? '';
   const transitions = getSellerTransitions(status);
   const hint = getSellerStatusHint(status);
   const canUpload = canUploadProof(status);
   const hasProof = (detail?.proofs.length ?? 0) > 0;
+  /** Booking boleh dikonfirmasi kapan saja, tapi baru dirangkai di jadwalnya. */
+  const waitingSchedule =
+    status === 'CONFIRM_SELLER' && isBookingScheduled(detail?.workStartDate);
+  const actionWarning = waitingSchedule
+    ? `Booking ini baru bisa dikerjakan mulai ${formatIsoDate(detail?.workStartDate)}.`
+    : blockedReason(status, hasProof);
 
   return (
     <Modal
@@ -227,6 +242,12 @@ export default function SellerOrderDetailModal({
               {hint ? <Text style={styles.statusHint}>{hint}</Text> : null}
             </View>
 
+            <BookingInfo
+              status={detail.status}
+              deliveryDate={detail.deliveryDate}
+              workStartDate={detail.workStartDate}
+            />
+
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Pembeli</Text>
               <Text style={styles.bodyStrong}>{detail.customerName}</Text>
@@ -238,28 +259,28 @@ export default function SellerOrderDetailModal({
               ) : null}
             </View>
 
-            {detail.address ? (
+            {address ? (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>Alamat Pengiriman</Text>
                 <Text style={styles.bodyStrong}>
-                  {detail.address.recipient ?? '-'}
-                  {detail.address.phone ? ` · ${detail.address.phone}` : ''}
+                  {address.recipient ?? '-'}
+                  {address.phone ? ` · ${address.phone}` : ''}
                 </Text>
-                <Text style={styles.bodyText}>{detail.address.address}</Text>
+                <Text style={styles.bodyText}>{address.address}</Text>
                 <Text style={styles.bodyText}>
                   {[
-                    detail.address.subdistrict,
-                    detail.address.district,
-                    detail.address.city,
-                    detail.address.province,
-                    detail.address.zipCode,
+                    address.subdistrict,
+                    address.district,
+                    address.city,
+                    address.province,
+                    address.zipCode,
                   ]
                     .filter(Boolean)
                     .join(', ')}
                 </Text>
-                {detail.address.note ? (
+                {address.note ? (
                   <Text style={styles.noteText}>
-                    Catatan: {detail.address.note}
+                    Catatan: {address.note}
                   </Text>
                 ) : null}
               </View>
@@ -270,11 +291,7 @@ export default function SellerOrderDetailModal({
               {detail.items.map((item) => (
                 <View key={item.id} style={styles.itemRow}>
                   <Image
-                    source={{
-                      uri:
-                        item.productImage ??
-                        'https://ui-avatars.com/api/?name=Flowera&background=8c4a5c&color=fff',
-                    }}
+                    source={imageSource(item.productImage)}
                     style={styles.itemImage}
                     contentFit="cover"
                     transition={150}
@@ -380,7 +397,8 @@ export default function SellerOrderDetailModal({
                 <Text style={styles.cardTitle}>Aksi Pesanan</Text>
                 {transitions.map((action) => {
                   const blocked =
-                    action.status === 'CONFIRM_USER' && !hasProof;
+                    (action.status === 'CONFIRM_USER' && !hasProof) ||
+                    (action.status === 'PROSES_PENGERJAAN' && waitingSchedule);
                   const busy = busyStatus === action.status;
 
                   return (
@@ -411,10 +429,8 @@ export default function SellerOrderDetailModal({
                     </TouchableOpacity>
                   );
                 })}
-                {blockedReason(status, hasProof) ? (
-                  <Text style={styles.warningText}>
-                    {blockedReason(status, hasProof)}
-                  </Text>
+                {actionWarning ? (
+                  <Text style={styles.warningText}>{actionWarning}</Text>
                 ) : null}
               </View>
             ) : null}

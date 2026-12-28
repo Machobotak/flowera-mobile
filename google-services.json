@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1054552465520",
+    "project_id": "flowera-187bc",
+    "storage_bucket": "flowera-187bc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1054552465520:android:3c96a25d3fb4f1c9a054b5",
+        "android_client_info": {
+          "package_name": "com.flowera.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA9E5fx_hmnOVQSbadrtVdCX2quPC8Yd-g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1054552465520:android:48dcf3f8a61426c5a054b5",
+        "android_client_info": {
+          "package_name": "com.flowera.praktikum"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA9E5fx_hmnOVQSbadrtVdCX2quPC8Yd-g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -49,6 +49,7 @@ import {
 } from '@/constants/theme';
 import { useProductDetail } from '@/hooks/use-product-detail';
 import { formatNumber, formatRupiah } from '@/utils/format';
+import { imageSource } from '@/utils/image-source';
 
 export default function ProductDetailScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
@@ -220,11 +221,7 @@ export default function ProductDetailScreen(): React.JSX.Element {
             {/* Galeri */}
             <View style={styles.gallery}>
               <Image
-                source={{
-                  uri:
-                    currentImage?.url ??
-                    'https://ui-avatars.com/api/?name=Flowera&background=8c4a5c&color=fff',
-                }}
+                source={imageSource(currentImage?.url)}
                 style={styles.heroImage}
                 contentFit="cover"
                 transition={200}
@@ -402,11 +399,7 @@ export default function ProductDetailScreen(): React.JSX.Element {
             {product.store ? (
               <View style={[styles.section, styles.storeCard]}>
                 <Image
-                  source={{
-                    uri:
-                      product.store.logo ??
-                      `https://ui-avatars.com/api/?name=${encodeURIComponent(product.store.name)}&background=8c4a5c&color=fff`,
-                  }}
+                  source={imageSource(product.store.logo)}
                   style={styles.storeLogo}
                   contentFit="cover"
                 />

@@ -84,15 +84,12 @@ function toNumber(value: string | number | null | undefined): number {
 
 /** Logo store dari backend bisa relatif (`/uploads/...`). */
 export function mapStore(store: ApiStore): Store {
-  const logo =
-    resolveAssetUrl(store.logo) ??
-    `https://ui-avatars.com/api/?name=${encodeURIComponent(store.name)}&background=8c4a5c&color=fff`;
 
   return {
     id: store.id,
     name: store.name,
     city: store.city?.trim() || 'Lokasi belum tersedia',
-    logo,
+    logo: resolveAssetUrl(store.logo),
   };
 }
 

@@ -23,6 +23,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BookingInfo } from '@/components/booking/booking-info';
 import SellerOrderDetailModal from '@/components/seller/order-detail-modal';
 import {
   SellerAccessGate,
@@ -42,6 +43,7 @@ import {
   fetchSellerOrders,
   type SellerOrder,
 } from '@/data/seller/seller-order-api';
+import { useOrderPush } from '@/hooks/use-order-push';
 import { formatDate, formatRupiah } from '@/utils/format';
 
 type FilterKey =
@@ -51,7 +53,17 @@ type FilterKey =
   | 'confirm'
   | 'ready'
   | 'shipped'
-  | 'done';
+  | 'done'
+  | 'booking';
+
+/** Booking yang sudah dibayar dan belum dikirim. */
+const BOOKING_STATUSES = [
+  'PAID',
+  'CONFIRM_SELLER',
+  'PROSES_PENGERJAAN',
+  'CONFIRM_USER',
+  'CONFIRM_RECEIVED',
+];
 
 const FILTERS: { key: FilterKey; label: string; statuses: string[] | null }[] = [
   { key: 'all', label: 'Semua', statuses: null },
@@ -70,7 +82,22 @@ const FILTERS: { key: FilterKey; label: string; statuses: string[] | null }[] = 
   { key: 'ready', label: 'Siap Kirim', statuses: ['CONFIRM_RECEIVED'] },
   { key: 'shipped', label: 'Dikirim', statuses: ['DELIVERY'] },
   { key: 'done', label: 'Selesai', statuses: ['DITERIMA'] },
+  { key: 'booking', label: 'Booking', statuses: BOOKING_STATUSES },
 ];
+
+function filterOrders(
+  orders: SellerOrder[],
+  { key, statuses }: (typeof FILTERS)[number],
+): SellerOrder[] {
+  if (!statuses) return orders;
+  const matching = orders.filter((order) => statuses.includes(order.status));
+  if (key !== 'booking') return matching;
+
+  // Booking diurutkan dari tanggal tiba terdekat.
+  return matching
+    .filter((order) => order.deliveryDate !== null)
+    .sort((a, b) => (a.deliveryDate ?? '').localeCompare(b.deliveryDate ?? ''));
+}
 
 export default function SellerOrdersScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
@@ -109,16 +136,10 @@ export default function SellerOrdersScreen(): React.JSX.Element {
       void load();
     }, [load]),
   );
+  useOrderPush(() => void load('refresh'));
 
-  const activeFilter = FILTERS.find((item) => item.key === filter);
-  const visibleOrders = activeFilter?.statuses
-    ? orders.filter((order) => activeFilter.statuses?.includes(order.status))
-    : orders;
-
-  const countFor = (statuses: string[] | null): number =>
-    statuses
-      ? orders.filter((order) => statuses.includes(order.status)).length
-      : orders.length;
+  const activeFilter = FILTERS.find((item) => item.key === filter) ?? FILTERS[0];
+  const visibleOrders = filterOrders(orders, activeFilter);
 
   return (
     <SellerAccessGate title="Pesanan Masuk">
@@ -135,7 +156,7 @@ export default function SellerOrdersScreen(): React.JSX.Element {
           contentContainerStyle={styles.filterRow}>
           {FILTERS.map((item) => {
             const active = item.key === filter;
-            const count = countFor(item.statuses);
+            const count = filterOrders(orders, item).length;
 
             return (
               <TouchableOpacity
@@ -219,6 +240,12 @@ export default function SellerOrdersScreen(): React.JSX.Element {
                   </Text>
                 ) : null}
 
+                <BookingInfo
+                  status={order.status}
+                  deliveryDate={order.deliveryDate}
+                  workStartDate={order.workStartDate}
+                />
+
                 <View style={styles.cardBottom}>
                   <Text style={styles.date}>
                     {order.createdAt ? formatDate(order.createdAt) : '-'}
@@ -251,6 +278,9 @@ export default function SellerOrdersScreen(): React.JSX.Element {
 
         <SellerOrderDetailModal
           orderId={selectedId}
+          address={
+            orders.find((order) => order.id === selectedId)?.address ?? null
+          }
           onClose={() => setSelectedId(null)}
           onChanged={() => void load('refresh')}
         />

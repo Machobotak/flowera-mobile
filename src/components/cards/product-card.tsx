@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { Colors, Fonts, Radius, ShadowSoft, Spacing } from '@/constants/theme';
+import { imageSource, type ImageValue } from '@/utils/image-source';
 
 interface ProductCardProps {
   name: string;
@@ -19,7 +20,7 @@ interface ProductCardProps {
   rating: string;
   location: string;
   sold: string;
-  image: string;
+  image?: ImageValue;
   imageAlt: string;
   productId: number;
   onPress?: (productId: number) => void;
@@ -47,7 +48,7 @@ const ProductCard = React.memo(function ProductCard({
       {/* Gambar */}
       <View style={styles.imageWrapper}>
         <Image
-          source={{ uri: image }}
+          source={imageSource(image)}
           style={styles.image}
           contentFit="cover"
           accessibilityLabel={imageAlt}

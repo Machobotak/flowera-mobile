@@ -15,11 +15,21 @@
  *     Ini jalur yang dipakai web: browser menolak `Cookie` manual, dan cookie
  *     httpOnly dari API (origin lain, `SameSite=Lax`) tidak ikut terkirim.
  *   - `Cookie: accessToken=...; refreshToken=...` (khusus native).
+ *
+ * Access token hanya berlaku 15 menit. Saat server membalas 401, token diganti
+ * sekali lewat `POST /auth/refresh` lalu request asli diulang.
  */
 
-import { create, type AxiosInstance } from 'axios';
+import {
+  create,
+  isAxiosError,
+  type AxiosInstance,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+
+import { clearSession, getSession, setSession } from '@/auth/session-storage';
 
 const DEFAULT_API_URL = 'http://localhost:3001/api';
 
@@ -155,4 +165,92 @@ api.interceptors.request.use((config) => {
   }
 
   return config;
+});
+
+/* ──────────────────────────── Perpanjangan sesi ──────────────────────────── */
+
+/** 401 dari endpoint ini berarti kredensialnya salah, bukan token kedaluwarsa. */
+const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/logout'];
+
+let onSessionExpired: (() => void) | null = null;
+
+/** Didaftarkan `AuthProvider` supaya UI ikut keluar saat sesi habis. */
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  onSessionExpired = handler;
+}
+
+let refreshRequest: Promise<AuthTokens | null> | null = null;
+
+async function requestNewTokens(current: AuthTokens): Promise<AuthTokens | null> {
+  try {
+    // Tanpa instance `api` supaya interceptor tidak memicu refresh berulang.
+    const { data } = await create({ baseURL: API_URL, timeout: 15000 }).post<
+      Partial<AuthTokens>
+    >('/auth/refresh', null, {
+      headers: {
+        Authorization: `Bearer ${current.refreshToken}`,
+        ...(Platform.OS === 'web'
+          ? {}
+          : { Cookie: `refreshToken=${current.refreshToken}` }),
+      },
+    });
+    // User sudah logout atau berganti akun selama request berjalan.
+    if (tokens?.refreshToken !== current.refreshToken) return null;
+    if (!data.accessToken || !data.refreshToken) return null;
+
+    const next: AuthTokens = {
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+    };
+    tokens = next;
+
+    const session = await getSession();
+    if (session) await setSession({ ...session, ...next });
+    return next;
+  } catch (error) {
+    const status = isAxiosError(error) ? error.response?.status : undefined;
+    const rejected = status === 401 || status === 403;
+
+    // Gangguan jaringan tidak mengakhiri sesi; hanya penolakan server.
+    if (rejected && tokens?.refreshToken === current.refreshToken) {
+      tokens = null;
+      await clearSession();
+      onSessionExpired?.();
+    }
+    return null;
+  }
+}
+
+/** Satu refresh dipakai bersama oleh semua request yang gagal bersamaan. */
+function refreshTokens(current: AuthTokens): Promise<AuthTokens | null> {
+  refreshRequest ??= requestNewTokens(current).finally(() => {
+    refreshRequest = null;
+  });
+  return refreshRequest;
+}
+
+type RetriableConfig = InternalAxiosRequestConfig & { retried?: boolean };
+
+api.interceptors.response.use(undefined, async (error: unknown) => {
+  if (!isAxiosError(error) || error.response?.status !== 401) throw error;
+
+  const config = error.config as RetriableConfig | undefined;
+  const current = tokens;
+  if (
+    !config ||
+    config.retried ||
+    !current ||
+    NO_REFRESH_PATHS.includes(config.url ?? '')
+  ) {
+    throw error;
+  }
+
+  // Token bisa sudah diganti request lain sejak request ini dikirim.
+  const usedLatest =
+    config.headers.Authorization === `Bearer ${current.accessToken}`;
+  const next = usedLatest ? await refreshTokens(current) : current;
+  if (!next) throw error;
+
+  config.retried = true;
+  return api.request(config);
 });

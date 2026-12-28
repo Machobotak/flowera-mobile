@@ -6,10 +6,12 @@
  *        `[{ store_id, weight, shipping: ShippingCostResponse[] }]`
  *   POST /api/user/order/checkout-preview
  *        `{ status, data: { items, shipping_options, summary: {
- *           items_total, service_fee, discount, estimated_total } } }`
+ *           items_total, service_fee, discount, estimated_total },
+ *           booking: { preparation_days, max_days } } }`
  *        (TIDAK ada `stores`/`grand_total` seperti tipe web — grand total
  *        final = estimated_total + ongkir pilihan per toko)
- *   POST /api/user/order/checkout
+ *   POST /api/user/order/checkout — `delivery_date` (`YYYY-MM-DD`) hanya
+ *        dikirim untuk booking; kosong = kirim secepatnya
  *        `{ status, message, data: { order_id, order_number, payment:
  *           { transaction_id, status, qr_url, qr_string, expired_at },
  *           summary: { items_total, shipping_total, service_fee, discount, total } } }`
@@ -27,6 +29,7 @@ import type { AxiosInstance } from 'axios';
 
 import { api } from '@/data/api/client';
 import { logApiError, toUserMessage } from '@/data/api/errors';
+import type { BookingRule } from '@/data/order/booking';
 
 /* ──────────────────────────── Model UI ──────────────────────────── */
 
@@ -62,6 +65,8 @@ export interface CheckoutPreview {
   discount: number;
   estimatedTotal: number;
   shippingOptions: StoreShippingOptions[];
+  /** `null` bila backend belum mendukung booking. */
+  booking: BookingRule | null;
 }
 
 export interface CreatedOrder {
@@ -112,6 +117,7 @@ interface ApiPreviewResponse {
   data: {
     summary: ApiSummaryPreview;
     shipping_options?: ApiStoreShipping[] | null;
+    booking?: { preparation_days: number; max_days: number } | null;
   } | null;
 }
 
@@ -293,6 +299,12 @@ export async function previewCheckout(
       discount: data.data.summary.discount,
       estimatedTotal: data.data.summary.estimated_total,
       shippingOptions: mapShippingOptions(data.data.shipping_options),
+      booking: data.data.booking
+        ? {
+            preparationDays: data.data.booking.preparation_days,
+            maxDays: data.data.booking.max_days,
+          }
+        : null,
     };
   } catch (error) {
     logApiError('order:checkout-preview', error);
@@ -307,12 +319,17 @@ export async function placeOrder(
   selectedShipping: Record<number, ShippingOption>,
   note?: string,
   paymentMethod: string = 'QRIS',
+  deliveryDate?: string,
   client: AxiosInstance = api,
 ): Promise<CreatedOrder> {
   try {
     const { data } = await client.post<ApiCheckoutResponse>(
       '/user/order/checkout',
-      { ...basePayload(addressId, items, selectedShipping, note), paymentMethod },
+      {
+        ...basePayload(addressId, items, selectedShipping, note),
+        paymentMethod,
+        delivery_date: deliveryDate,
+      },
     );
 
     if (!data.data) {

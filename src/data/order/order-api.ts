@@ -10,10 +10,8 @@
  *   PATCH /api/user/order/:id/status body `{ status, reply_note? }`
  *         Di sini `:id` adalah **ORDER_ITEM.id**, bukan ORDER.id. Status yang
  *         diterima: CONFIRM_RECEIVED | PROSES_PENGERJAAN | DITERIMA.
- *         Catatan: backend hanya mengubah ORDER.status lewat panel seller dan
- *         tidak pernah menulis ORDER_ITEM.status, sehingga transisi pembeli di
- *         backend praktis selalu ditolak ("Cannot transition from PENDING").
- *         Aksi tetap dikirim apa adanya supaya pesan backend tampil ke user.
+ *         DITERIMA menyelesaikan ORDER yang berstatus DELIVERY; persetujuan
+ *         foto memakai endpoint gambar di atas.
  *
  * `GET /user/order` TIDAK menyertakan relasi `address`, jadi alamat tidak
  * ditampilkan pada daftar pesanan (hanya tersedia di `GET /user/order/:id`).
@@ -72,6 +70,9 @@ export interface OrderModel {
   itemsTotal: number | null;
   shippingTotal: number | null;
   note: string | null;
+  /** Booking: target tiba & jadwal mulai rangkai (`YYYY-MM-DD`). */
+  deliveryDate: string | null;
+  workStartDate: string | null;
   createdAt: string;
   items: OrderItemModel[];
   images: OrderImageModel[];
@@ -125,6 +126,8 @@ interface ApiRawOrder {
   items_total?: number | null;
   shipping_total?: number | null;
   note?: string | null;
+  deliveryDate?: string | null;
+  workStartDate?: string | null;
   createdAt: string;
   order_item?: ApiRawItem[] | null;
   order_image_confirmed?: ApiRawImage[] | null;
@@ -218,6 +221,8 @@ function mapOrder(order: ApiRawOrder): OrderModel {
     shippingTotal:
       order.shipping_total == null ? null : toNumber(order.shipping_total),
     note: order.note?.trim() || null,
+    deliveryDate: order.deliveryDate ?? null,
+    workStartDate: order.workStartDate ?? null,
     createdAt: order.createdAt,
     items: (order.order_item ?? []).map(mapItem),
     images: (order.order_image_confirmed ?? []).map((image) => ({

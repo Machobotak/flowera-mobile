@@ -9,10 +9,8 @@
  *
  * Catatan backend: `PATCH /user/order/:id/status` menerima **ORDER_ITEM.id**
  * dan hanya mengizinkan CONFIRM_USER → CONFIRM_RECEIVED/PROSES_PENGERJAAN atau
- * DELIVERY → DITERIMA. Seller tidak pernah menulis `ORDER_ITEM.status`
- * (default PENDING), jadi transisi ini praktis ditolak backend; UI tetap
- * mengirimnya dan menampilkan pesan server apa adanya. Konfirmasi foto
- * memakai endpoint gambar yang memang jalan dan mengubah `ORDER.status`.
+ * DELIVERY → DITERIMA. Layar ini hanya memakainya untuk "Pesanan Diterima";
+ * konfirmasi foto memakai endpoint gambar yang mengubah `ORDER.status`.
  */
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -33,6 +31,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/auth-context';
+import { BookingInfo } from '@/components/booking/booking-info';
 import { QrisDownloadButton } from '@/components/payment/qris-download-button';
 import { QrisImage } from '@/components/payment/qris-image';
 import {
@@ -63,8 +62,11 @@ import {
 } from '@/data/order/order-status';
 import { fetchPaymentStatus } from '@/data/payment/payment-api';
 import { useCountdown } from '@/hooks/use-countdown';
+import { useOrderPush } from '@/hooks/use-order-push';
 import { useOrders } from '@/hooks/use-orders';
+import { isBookingScheduled } from '@/data/order/booking';
 import { formatDate, formatRupiah } from '@/utils/format';
+import { imageSource } from '@/utils/image-source';
 
 export default function OrdersScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
@@ -77,6 +79,7 @@ export default function OrdersScreen(): React.JSX.Element {
       if (user) refresh();
     }, [refresh, user]),
   );
+  useOrderPush(refresh);
 
   const visibleOrders =
     filter === 'all'
@@ -289,11 +292,7 @@ function OrderCard({
       <View style={styles.cardHeader}>
         <View style={styles.cardHeaderLeft}>
           <Image
-            source={{
-              uri:
-                firstItem?.productImage ??
-                'https://ui-avatars.com/api/?name=Flowera&background=8c4a5c&color=fff',
-            }}
+            source={imageSource(firstItem?.productImage)}
             style={styles.headerThumb}
             contentFit="cover"
           />
@@ -319,6 +318,12 @@ function OrderCard({
           </Text>
         </View>
       </View>
+
+      <BookingInfo
+        status={order.status}
+        deliveryDate={order.deliveryDate}
+        workStartDate={order.workStartDate}
+      />
 
       {/* Item */}
       <View style={styles.items}>
@@ -537,7 +542,12 @@ function OrderCard({
         order.status === 'PROSES_PENGERJAAN' ? (
           <View style={styles.hintBadge}>
             <MaterialIcons name="handyman" size={16} color={Colors.tertiary} />
-            <Text style={styles.hintText}>Sedang dibuat oleh penjual</Text>
+            <Text style={styles.hintText}>
+              {order.status === 'CONFIRM_SELLER' &&
+              isBookingScheduled(order.workStartDate)
+                ? 'Dikonfirmasi penjual · menunggu jadwal merangkai'
+                : 'Sedang dibuat oleh penjual'}
+            </Text>
           </View>
         ) : null}
 
@@ -597,11 +607,7 @@ function OrderItemRow({ item }: { item: OrderItemModel }): React.JSX.Element {
   return (
     <View style={styles.itemRow}>
       <Image
-        source={{
-          uri:
-            item.productImage ??
-            'https://ui-avatars.com/api/?name=Flowera&background=8c4a5c&color=fff',
-        }}
+        source={imageSource(item.productImage)}
         style={styles.itemThumb}
         contentFit="cover"
       />

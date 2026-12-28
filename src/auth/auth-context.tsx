@@ -20,8 +20,9 @@ import {
   logout as logoutRequest,
   register as registerRequest,
 } from '@/data/api/auth-api';
-import { setAuthTokens } from '@/data/api/client';
+import { setAuthTokens, setSessionExpiredHandler } from '@/data/api/client';
 import { isUnauthorizedError, logApiError } from '@/data/api/errors';
+import { removePushToken } from '@/data/push/push-api';
 import type { LoginInput, PublicUser, RegisterInput } from '@/data/auth/types';
 import { normalizeEmail, normalizePhoneNumber } from '@/data/auth/validation';
 import {
@@ -61,6 +62,7 @@ export function AuthProvider({
 
   useEffect(() => {
     let active = true;
+    setSessionExpiredHandler(() => setUser(null));
 
     const restoreSession = async (): Promise<void> => {
       const session = await getSession();
@@ -78,7 +80,9 @@ export function AuthProvider({
         const current = await fetchCurrentUser();
         if (!active) return;
         setUser(current);
-        await setSession({ ...session, user: current });
+        // Token bisa baru saja diperpanjang, jadi sesi dibaca ulang.
+        const latest = await getSession();
+        if (latest) await setSession({ ...latest, user: current });
       } catch (error) {
         logApiError('restore-session', error);
         if (isUnauthorizedError(error)) {
@@ -99,6 +103,7 @@ export function AuthProvider({
 
     return () => {
       active = false;
+      setSessionExpiredHandler(null);
     };
   }, []);
 
@@ -145,6 +150,8 @@ export function AuthProvider({
   const logout = async (): Promise<void> => {
     setUser(null);
     try {
+      // Butuh token login, jadi dilepas sebelum sesi server diakhiri.
+      await removePushToken();
       await logoutRequest();
     } finally {
       setAuthTokens(null);

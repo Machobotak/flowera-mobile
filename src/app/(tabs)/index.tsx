@@ -45,11 +45,6 @@ import { HERO_SLIDES, type HeroSlide } from '@/data/home';
 import { useCategoryProducts, useHomeData } from '@/hooks/use-home-data';
 import { formatRupiah } from '@/utils/format';
 
-/* ──────────────────────────── Helpers ──────────────────────────── */
-
-const FALLBACK_PRODUCT_IMAGE =
-  'https://ui-avatars.com/api/?name=P&background=8c4a5c&color=fff';
-
 /* ──────────────────────────── Welcome ──────────────────────────── */
 
 function firstNameOf(name: string | null | undefined): string {
@@ -163,7 +158,7 @@ const HeroCarousel = React.memo(function HeroCarousel({
         renderItem={({ item }) => (
           <View style={{ width, height }}>
             <Image
-              source={{ uri: item.image }}
+              source={item.image}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
               accessibilityLabel={`${item.title} ${item.subtitle}`}
@@ -411,9 +406,7 @@ function ExploreSection({
                     ? `${product.sold} terjual`
                     : 'Produk baru'
                 }
-                image={
-                  product.product_image[0]?.image_url ?? FALLBACK_PRODUCT_IMAGE
-                }
+                image={product.product_image[0]?.image_url}
                 imageAlt={product.name}
                 onPress={openProduct}
               />

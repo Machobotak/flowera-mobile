@@ -10,7 +10,8 @@
  * Transisi status yang diizinkan backend (`SELLER_TRANSITIONS` di
  * `order.service.ts`): PAID → CONFIRM_SELLER → PROSES_PENGERJAAN →
  * CONFIRM_USER, lalu CONFIRM_RECEIVED → DELIVERY. Status lain tidak bisa
- * dilompati; pesan error server ditampilkan apa adanya.
+ * dilompati; pesan error server ditampilkan apa adanya. Booking baru bisa masuk
+ * PROSES_PENGERJAAN mulai `workStartDate`.
  *
  * Peta label/warna/aksi ada di `seller-order-status.ts`.
  */
@@ -39,6 +40,9 @@ export interface SellerOrder {
   status: string;
   total: number;
   createdAt: string | null;
+  /** Booking: target tiba & jadwal mulai rangkai (`YYYY-MM-DD`). */
+  deliveryDate: string | null;
+  workStartDate: string | null;
   customerName: string;
   customerEmail: string;
   customerPhone: string | null;
@@ -123,6 +127,8 @@ interface ApiOrder {
   status: string;
   total: number | null;
   createdAt?: string | null;
+  deliveryDate?: string | null;
+  workStartDate?: string | null;
   user_id?: ApiCustomer | null;
   address?: ApiAddress | null;
   order_item?: ApiOrderItem[] | null;
@@ -175,6 +181,8 @@ function mapOrder(order: ApiOrder): SellerOrder {
     status: order.status,
     total: toNumber(order.total),
     createdAt: order.createdAt ?? null,
+    deliveryDate: order.deliveryDate ?? null,
+    workStartDate: order.workStartDate ?? null,
     customerName: text(order.user_id?.name) ?? 'Pembeli',
     customerEmail: text(order.user_id?.email) ?? '',
     customerPhone: text(order.user_id?.phone_number),

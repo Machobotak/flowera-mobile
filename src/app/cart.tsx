@@ -39,6 +39,7 @@ import {
 import { useCart } from '@/data/cart/cart-context';
 import { cartLineTotal, type CartItem } from '@/data/cart/types';
 import { formatRupiah } from '@/utils/format';
+import { imageSource } from '@/utils/image-source';
 import { goBackOr } from '@/utils/navigation';
 
 export default function CartScreen(): React.JSX.Element {
@@ -184,11 +185,7 @@ export default function CartScreen(): React.JSX.Element {
               <View key={item.key} style={styles.card}>
                 <View style={styles.cardTop}>
                   <Image
-                    source={{
-                      uri:
-                        item.image ??
-                        'https://ui-avatars.com/api/?name=Flowera&background=8c4a5c&color=fff',
-                    }}
+                    source={imageSource(item.image)}
                     style={styles.thumb}
                     contentFit="cover"
                     accessibilityLabel={item.productName}

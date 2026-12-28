@@ -40,9 +40,7 @@ import {
   type SellerProduct,
 } from '@/data/seller/seller-product-api';
 import { formatRupiah } from '@/utils/format';
-
-const FALLBACK_IMAGE =
-  'https://ui-avatars.com/api/?name=Flowera&background=8c4a5c&color=fff';
+import { imageSource } from '@/utils/image-source';
 
 export default function SellerProductsScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
@@ -156,14 +154,13 @@ export default function SellerProductsScreen(): React.JSX.Element {
             products.map((product) => {
               const cover =
                 product.images.find((image) => image.isDefault)?.url ??
-                product.images[0]?.url ??
-                FALLBACK_IMAGE;
+                product.images[0]?.url;
 
               return (
                 <View key={product.id} style={styles.card}>
                   <View style={styles.cardTop}>
                     <Image
-                      source={{ uri: cover }}
+                      source={imageSource(cover)}
                       style={styles.thumb}
                       contentFit="cover"
                       transition={150}

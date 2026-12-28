@@ -3,6 +3,7 @@
     "name": "Flowera",
     "slug": "flowera-mobile",
     "version": "1.0.0",
+    "description": "Marketplace buket bunga: pembeli menyetujui foto hasil rangkaian sebelum buket dikirim.",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "flowera",
@@ -14,6 +15,7 @@
     },
     "android": {
       "package": "com.flowera.mobile",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFF8F7",
@@ -82,8 +84,7 @@
         {
           "icon": "./assets/images/notification-icon.png",
           "color": "#8c4a5c",
-          "defaultChannel": "account",
-          "enableRemoteNotifications": false
+          "defaultChannel": "orders"
         }
       ],
       "expo-image",

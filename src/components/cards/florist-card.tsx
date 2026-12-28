@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 
 import { Colors, Fonts, Radius, ShadowSoft, Spacing } from '@/constants/theme';
+import { imageSource, type ImageValue } from '@/utils/image-source';
 
 interface FloristCardProps {
   name: string;
   location: string;
   distance: string;
-  avatar: string;
+  avatar: ImageValue | null;
   avatarAlt: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -33,7 +34,7 @@ const FloristCard = React.memo(function FloristCard({
       {/* Info florist */}
       <View style={styles.infoRow}>
         <Image
-          source={{ uri: avatar }}
+          source={imageSource(avatar)}
           style={styles.avatar}
           contentFit="cover"
           accessibilityLabel={avatarAlt}
