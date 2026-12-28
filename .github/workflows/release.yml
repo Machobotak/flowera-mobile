@@ -1,0 +1,56 @@
+# Terbitkan rilis: APK dari EAS Build + versi web yang dibuat dari commit ini.
+# Jalankan dari tab Actions, isi tautan APK hasil `eas build -p android --profile preview`.
+name: Rilis
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag rilis, sama dengan version di app.json
+        required: true
+        default: v1.0.0
+      apk_url:
+        description: Tautan .apk dari EAS Build (https://expo.dev/artifacts/eas/...)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  rilis:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      APK_URL: ${{ inputs.apk_url }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Unduh dan periksa APK
+        run: |
+          case "$APK_URL" in
+            https://expo.dev/artifacts/eas/*.apk) ;;
+            *) echo "Tautan harus APK dari EAS Build." >&2; exit 1 ;;
+          esac
+          curl -fsSL -o app.apk "$APK_URL"
+          unzip -l app.apk | grep -q AndroidManifest.xml
+          sha256sum app.apk
+
+      - name: Buat versi web
+        run: |
+          cp .env.example .env
+          npm ci --no-audit --no-fund
+          npx expo export --platform web
+          (cd dist && zip -qr ../web-dist.zip .)
+          unzip -l web-dist.zip | grep -qE ' index\.html$'
+
+      - name: Terbitkan rilis
+        run: |
+          gh release create "$TAG" app.apk web-dist.zip \
+            --target "$GITHUB_SHA" \
+            --title "$TAG - Final Release" \
+            --notes "Unduh **app.apk** untuk Android, atau buka isi **web-dist.zip** lewat server statis (\`npx serve\`) untuk versi web. Akun demo ada di README."
