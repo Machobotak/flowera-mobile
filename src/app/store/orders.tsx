@@ -100,6 +100,15 @@ function filterOrders(
 }
 
 export default function SellerOrdersScreen(): React.JSX.Element {
+  return (
+    <SellerAccessGate title="Pesanan Masuk">
+      <SellerOrders />
+    </SellerAccessGate>
+  );
+}
+
+/** Dipasang setelah akses penjual dipastikan, jadi API tidak dipanggil percuma. */
+function SellerOrders(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ orderId?: string }>();
   const [orders, setOrders] = useState<SellerOrder[]>([]);
@@ -142,7 +151,7 @@ export default function SellerOrdersScreen(): React.JSX.Element {
   const visibleOrders = filterOrders(orders, activeFilter);
 
   return (
-    <SellerAccessGate title="Pesanan Masuk">
+    <>
       <View style={styles.screen}>
         <SellerHeader
           title="Pesanan Masuk"
@@ -285,7 +294,7 @@ export default function SellerOrdersScreen(): React.JSX.Element {
           onChanged={() => void load('refresh')}
         />
       </View>
-    </SellerAccessGate>
+    </>
   );
 }
 

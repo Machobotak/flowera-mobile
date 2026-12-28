@@ -59,6 +59,8 @@ export default function ProductDetailScreen(): React.JSX.Element {
     Number.isFinite(productId) && productId > 0 ? productId : null;
 
   const { product, isLoading, error, retry } = useProductDetail(validId);
+  // HTML statis web dibuat tanpa id produk, jadi isinya selalu tampilan memuat.
+  const isStaticRender = typeof window === 'undefined';
   const { user } = useAuth();
   const { addItem } = useCart();
 
@@ -191,7 +193,7 @@ export default function ProductDetailScreen(): React.JSX.Element {
         </TouchableOpacity>
       </View>
 
-      {isLoading ? (
+      {isLoading || isStaticRender ? (
         <View style={styles.stateBox}>
           <ActivityIndicator size="large" color={Colors.primary} />
           <Text style={styles.stateText}>Memuat produk…</Text>
@@ -463,13 +465,14 @@ export default function ProductDetailScreen(): React.JSX.Element {
             ]}>
             <View style={styles.footerPrice}>
               <Text style={styles.footerLabel}>Total</Text>
-              <Text style={styles.footerValue}>{formatRupiah(totalPrice)}</Text>
+              <Text style={styles.footerValue} numberOfLines={1}>{formatRupiah(totalPrice)}</Text>
             </View>
             <TouchableOpacity
               style={[styles.cartButton, adding && styles.buttonBusy]}
               activeOpacity={0.85}
               disabled={adding}
-              onPress={() => void handleAddToCart()}>
+              onPress={() => void handleAddToCart()}
+              accessibilityLabel="Tambah ke keranjang">
               {adding ? (
                 <ActivityIndicator size="small" color={Colors.primary} />
               ) : (
@@ -479,7 +482,6 @@ export default function ProductDetailScreen(): React.JSX.Element {
                   color={Colors.primary}
                 />
               )}
-              <Text style={styles.cartButtonLabel}>Keranjang</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.buyButton, adding && styles.buttonBusy]}
@@ -852,11 +854,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two + 2,
     backgroundColor: Colors.surface,
-  },
-  cartButtonLabel: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: 12,
-    color: Colors.primary,
   },
   buyButton: {
     borderRadius: Radius.md,

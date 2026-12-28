@@ -15,18 +15,18 @@ import { imageSource, type ImageValue } from '@/utils/image-source';
 interface FloristCardProps {
   name: string;
   location: string;
-  distance: string;
   avatar: ImageValue | null;
   avatarAlt: string;
+  onVisit(): void;
   style?: StyleProp<ViewStyle>;
 }
 
 const FloristCard = React.memo(function FloristCard({
   name,
   location,
-  distance,
   avatar,
   avatarAlt,
+  onVisit,
   style,
 }: FloristCardProps) {
   return (
@@ -45,12 +45,15 @@ const FloristCard = React.memo(function FloristCard({
             {name}
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {location} • {distance} away
+            {location}
           </Text>
         </View>
       </View>
 
-      <TouchableOpacity style={styles.button} activeOpacity={0.8}>
+      <TouchableOpacity
+        style={styles.button}
+        activeOpacity={0.8}
+        onPress={onVisit}>
         <Text style={styles.buttonText}>Visit Shop</Text>
       </TouchableOpacity>
     </View>

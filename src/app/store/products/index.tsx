@@ -43,6 +43,15 @@ import { formatRupiah } from '@/utils/format';
 import { imageSource } from '@/utils/image-source';
 
 export default function SellerProductsScreen(): React.JSX.Element {
+  return (
+    <SellerAccessGate title="Produk Toko">
+      <SellerProducts />
+    </SellerAccessGate>
+  );
+}
+
+/** Dipasang setelah akses penjual dipastikan, jadi API tidak dipanggil percuma. */
+function SellerProducts(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const [products, setProducts] = useState<SellerProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,7 +111,7 @@ export default function SellerProductsScreen(): React.JSX.Element {
   };
 
   return (
-    <SellerAccessGate title="Produk Toko">
+    <>
       <View style={styles.screen}>
         <SellerHeader
           title="Produk Toko"
@@ -228,7 +237,7 @@ export default function SellerProductsScreen(): React.JSX.Element {
           )}
         </ScrollView>
       </View>
-    </SellerAccessGate>
+    </>
   );
 }
 

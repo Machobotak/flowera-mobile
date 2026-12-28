@@ -31,7 +31,8 @@ import { Platform } from 'react-native';
 
 import { clearSession, getSession, setSession } from '@/auth/session-storage';
 
-const DEFAULT_API_URL = 'http://localhost:3001/api';
+/** Dipakai bila `.env` tidak ada, supaya aplikasi tetap punya data. */
+const DEFAULT_API_URL = 'https://flowera-api-production.up.railway.app/api';
 
 const URL_PATTERN = /^(https?:)\/\/([^/:?#]+)(:\d+)?(.*)$/i;
 
@@ -45,7 +46,7 @@ function isLocalHost(host: string): boolean {
   );
 }
 
-/** Host dev server (Metro) tempat bundle dimuat, mis. `192.168.1.5`. */
+/** Host dev server (Metro) tempat bundle dimuat. */
 function getDevServerHost(): string | null {
   const hostUri =
     Constants.expoConfig?.hostUri ?? Constants.expoGoConfig?.debuggerHost;

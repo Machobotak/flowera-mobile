@@ -36,11 +36,15 @@ import { goToLogin } from '@/auth/login-guard';
  * Bagian auth lengkap (avatar, dropdown) belum diport; navbar ini hanya
  * membaca `useAuth()` untuk menjaga tombol keranjang tetap butuh login.
  */
-export default function BuyerNavbar() {
+interface BuyerNavbarProps {
+  query: string;
+  onChangeQuery(query: string): void;
+}
+
+export default function BuyerNavbar({ query, onChangeQuery }: BuyerNavbarProps) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { itemCount } = useCart();
-  const [query, setQuery] = React.useState('');
 
   // Keranjang hanya untuk user yang sudah masuk; tamu diarahkan ke login
   // sambil membawa tujuan kembali (`?redirect=/cart`).
@@ -82,7 +86,11 @@ export default function BuyerNavbar() {
             ) : null}
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.iconButton} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.iconButton}
+            activeOpacity={0.7}
+            onPress={() => router.navigate('/orders')}
+            accessibilityLabel="Kabar pesanan">
             <MaterialIcons
               name="notifications"
               size={22}
@@ -102,7 +110,7 @@ export default function BuyerNavbar() {
         />
         <TextInput
           value={query}
-          onChangeText={setQuery}
+          onChangeText={onChangeQuery}
           placeholder="Search for bouquets, florists, or occasions..."
           placeholderTextColor={Colors.outline}
           style={styles.searchInput}

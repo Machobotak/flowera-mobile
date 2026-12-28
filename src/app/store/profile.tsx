@@ -55,6 +55,15 @@ import {
 } from '@/data/seller/store-api';
 
 export default function StoreProfileScreen(): React.JSX.Element {
+  return (
+    <SellerAccessGate title="Profil Toko">
+      <StoreProfile />
+    </SellerAccessGate>
+  );
+}
+
+/** Dipasang setelah akses penjual dipastikan, jadi API tidak dipanggil percuma. */
+function StoreProfile(): React.JSX.Element {
   const insets = useSafeAreaInsets();
 
   const [store, setStore] = useState<StoreDetail | null>(null);
@@ -208,7 +217,7 @@ export default function StoreProfileScreen(): React.JSX.Element {
   };
 
   return (
-    <SellerAccessGate title="Profil Toko">
+    <>
       <View style={styles.screen}>
         <SellerHeader
           title="Profil Toko"
@@ -348,7 +357,7 @@ export default function StoreProfileScreen(): React.JSX.Element {
         onClose={() => setCameraOpen(false)}
         onCaptured={handleLogoCaptured}
       />
-    </SellerAccessGate>
+    </>
   );
 }
 

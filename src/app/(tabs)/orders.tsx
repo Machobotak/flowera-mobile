@@ -71,7 +71,9 @@ import { imageSource } from '@/utils/image-source';
 export default function OrdersScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { orders, isLoading, isRefreshing, error, refresh } = useOrders();
+  const { orders, isLoading, isRefreshing, error, refresh } = useOrders(
+    user !== null,
+  );
   const [filter, setFilter] = useState<OrderFilterKey>('all');
 
   useFocusEffect(

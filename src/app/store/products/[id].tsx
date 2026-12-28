@@ -73,6 +73,15 @@ type ItemEditorState =
   | { kind: 'addon'; item: SellerAddon | null };
 
 export default function SellerProductFormScreen(): React.JSX.Element {
+  return (
+    <SellerAccessGate title="Produk Toko">
+      <SellerProductForm />
+    </SellerAccessGate>
+  );
+}
+
+/** Dipasang setelah akses penjual dipastikan, jadi API tidak dipanggil percuma. */
+function SellerProductForm(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string }>();
   const parsedId = Number(params.id);
@@ -385,7 +394,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
   const imageCount = isNew ? pendingImages.length : images.length;
 
   return (
-    <SellerAccessGate title={isNew ? 'Tambah Produk' : 'Ubah Produk'}>
+    <>
       <View style={styles.screen}>
         <SellerHeader
           title={isNew ? 'Tambah Produk' : 'Ubah Produk'}
@@ -793,7 +802,7 @@ export default function SellerProductFormScreen(): React.JSX.Element {
           onClose={() => setEditor(null)}
         />
       ) : null}
-    </SellerAccessGate>
+    </>
   );
 }
 

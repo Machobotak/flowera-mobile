@@ -18,7 +18,7 @@ import {
   Text,
   TouchableOpacity,
   View,
-  useWindowDimensions,
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
@@ -43,6 +43,7 @@ import {
 import type { HomeData } from '@/data/api/product-api';
 import { HERO_SLIDES, type HeroSlide } from '@/data/home';
 import { useCategoryProducts, useHomeData } from '@/hooks/use-home-data';
+import { useWindowWidth } from '@/hooks/use-window-width';
 import { formatRupiah } from '@/utils/format';
 
 /* ──────────────────────────── Welcome ──────────────────────────── */
@@ -79,8 +80,10 @@ function WelcomeGreeting() {
 
 const HeroCarousel = React.memo(function HeroCarousel({
   width,
+  onShop,
 }: {
   width: number;
+  onShop(): void;
 }) {
   const listRef = useRef<FlatList<HeroSlide>>(null);
   const currentRef = useRef(0);
@@ -178,7 +181,10 @@ const HeroCarousel = React.memo(function HeroCarousel({
                 <Text style={styles.heroSubtitle}>{item.subtitle}</Text>
               </Text>
               <Text style={styles.heroDesc}>{item.desc}</Text>
-              <TouchableOpacity style={styles.heroButton} activeOpacity={0.85}>
+              <TouchableOpacity
+                style={styles.heroButton}
+                activeOpacity={0.85}
+                onPress={onShop}>
                 <Text style={styles.heroButtonText}>Shop The Collection</Text>
               </TouchableOpacity>
             </View>
@@ -207,6 +213,18 @@ interface ExploreSectionProps {
   isLoading: boolean;
   error: string | null;
   onRetry(): void;
+  query: string;
+  onSearch(query: string): void;
+  onLayout(event: LayoutChangeEvent): void;
+}
+
+/** Cocok bila semua kata pencarian ada di teks, tanpa membedakan huruf besar. */
+function matchesQuery(query: string, ...fields: (string | undefined)[]): boolean {
+  const text = fields.join(' ').toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 }
 
 function ExploreSection({
@@ -215,6 +233,9 @@ function ExploreSection({
   isLoading,
   error,
   onRetry,
+  query,
+  onSearch,
+  onLayout,
 }: ExploreSectionProps) {
   const [activeTab, setActiveTab] = useState<'products' | 'florists'>(
     'products',
@@ -239,9 +260,21 @@ function ExploreSection({
   const displayProducts = useMemo(
     () =>
       (category.products ?? localProducts).filter(
-        (p) => p.name && p.name !== 'Unknown',
+        (p) =>
+          p.name &&
+          p.name !== 'Unknown' &&
+          matchesQuery(
+            query,
+            p.name,
+            p.store?.name,
+            p.store?.city,
+            home.categories.find((cat) => cat.id === p.category_id)?.title,
+          ),
       ),
-    [category.products, localProducts],
+    [category.products, localProducts, home.categories, query],
+  );
+  const displayStores = home.stores.filter((store) =>
+    matchesQuery(query, store.name, store.city),
   );
   const categoryError = selectedCategory === null ? null : category.error;
   const categoryIsLoading = selectedCategory !== null && category.isLoading;
@@ -257,7 +290,7 @@ function ExploreSection({
   }, []);
 
   return (
-    <View style={styles.explore}>
+    <View style={styles.explore} onLayout={onLayout}>
       {/* Status sinkronisasi — seed/lokal tetap tampil selama request jalan */}
       {isLoading && (
         <View style={styles.statusRow}>
@@ -284,7 +317,12 @@ function ExploreSection({
         <View style={styles.categoryBlock}>
           <View style={styles.categoryHeader}>
             <Text style={styles.sectionTitle}>Belanja Sesuai Kebutuhan</Text>
-            <TouchableOpacity activeOpacity={0.7}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => {
+                setSelectedCategory(null);
+                onSearch('');
+              }}>
               <Text style={styles.linkText}>Lihat Semua</Text>
             </TouchableOpacity>
           </View>
@@ -324,15 +362,6 @@ function ExploreSection({
                 </TouchableOpacity>
               );
             })}
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={[styles.chip, styles.chipCustom]}>
-              <MaterialIcons name="brush" size={16} color={Colors.onPrimary} />
-              <Text style={[styles.chipText, styles.chipTextActive]}>
-                Custom Bouquet
-              </Text>
-            </TouchableOpacity>
           </ScrollView>
 
           {categoryIsLoading && (
@@ -426,35 +455,41 @@ function ExploreSection({
               style={styles.emptyIcon}
             />
             <Text style={styles.emptyTitle}>
-              Belum ada produk di kategori ini
+              {query ? 'Produk tidak ditemukan' : 'Belum ada produk di kategori ini'}
             </Text>
             <Text style={styles.emptyDesc}>
-              Coba pilih kategori lain atau lihat semua produk.
+              {query
+                ? 'Coba kata kunci lain, misalnya nama bunga atau toko.'
+                : 'Coba pilih kategori lain atau lihat semua produk.'}
             </Text>
           </View>
         )
+      ) : displayStores.length === 0 ? (
+        <View style={styles.emptyState}>
+          <MaterialIcons
+            name="search-off"
+            size={64}
+            color={Colors.outline}
+            style={styles.emptyIcon}
+          />
+          <Text style={styles.emptyTitle}>Toko tidak ditemukan</Text>
+        </View>
       ) : (
         <View style={styles.floristList}>
-          {home.stores.map((florist) => (
+          {displayStores.map((florist) => (
             <FloristCard
               key={florist.id}
               name={florist.name}
               location={florist.city}
-              distance="Dekat Anda"
               avatar={florist.logo}
               avatarAlt={florist.name}
+              onVisit={() => {
+                setSelectedCategory(null);
+                setActiveTab('products');
+                onSearch(florist.name);
+              }}
             />
           ))}
-        </View>
-      )}
-
-      {/* Load more — di web muncul kalau data yang dimuat sudah 50 item */}
-      {((activeTab === 'products' && displayProducts.length >= 50) ||
-        (activeTab === 'florists' && home.stores.length >= 50)) && (
-        <View style={styles.loadMoreWrapper}>
-          <TouchableOpacity style={styles.loadMoreButton} activeOpacity={0.8}>
-            <Text style={styles.loadMoreText}>Muat Lebih Banyak</Text>
-          </TouchableOpacity>
         </View>
       )}
     </View>
@@ -464,18 +499,35 @@ function ExploreSection({
 /* ──────────────────────────── Page ──────────────────────────── */
 
 export default function HomeScreen() {
-  const { width } = useWindowDimensions();
+  const width = useWindowWidth();
   const insets = useSafeAreaInsets();
   const { data, isLoading, isRefreshing, error, refresh } = useHomeData();
+  const [searchText, setSearchText] = useState('');
+  const query = searchText.trim();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const exploreY = useRef(0);
+
+  const handleSearch = (text: string): void => {
+    setSearchText(text);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+  const scrollToProducts = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: exploreY.current, animated: true });
+  }, []);
 
   // Web: max-w-container-max + px-margin-mobile, jadi konten dibatasi 800px.
-  const contentWidth = Math.min(width, MaxContentWidth) - MarginMobile * 2;
+  const contentWidth = Math.max(
+    Math.min(width, MaxContentWidth) - MarginMobile * 2,
+    0,
+  );
 
   return (
     <View style={styles.screen}>
-      <BuyerNavbar />
+      <BuyerNavbar query={searchText} onChangeQuery={handleSearch} />
 
       <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
@@ -490,14 +542,24 @@ export default function HomeScreen() {
           />
         }
         showsVerticalScrollIndicator={false}>
-        <WelcomeGreeting />
-        <HeroCarousel width={contentWidth} />
+        {/* Saat mencari, hasil langsung tampil di atas. */}
+        {query ? null : (
+          <>
+            <WelcomeGreeting />
+            <HeroCarousel width={contentWidth} onShop={scrollToProducts} />
+          </>
+        )}
         <ExploreSection
           contentWidth={contentWidth}
           home={data}
           isLoading={isLoading}
           error={error}
           onRetry={refresh}
+          query={query}
+          onSearch={handleSearch}
+          onLayout={(event) => {
+            exploreY.current = event.nativeEvent.layout.y;
+          }}
         />
       </ScrollView>
     </View>
@@ -644,10 +706,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
-  chipCustom: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
   chipText: {
     fontFamily: Fonts.bodySemiBold,
     fontSize: 13,
@@ -756,20 +814,4 @@ const styles = StyleSheet.create({
   },
 
   /* Load more */
-  loadMoreWrapper: {
-    alignItems: 'center',
-    paddingTop: StackMd,
-  },
-  loadMoreButton: {
-    paddingHorizontal: Spacing.six,
-    paddingVertical: Spacing.two,
-    borderRadius: Radius.full,
-    borderWidth: 2,
-    borderColor: Colors.primary,
-  },
-  loadMoreText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: 13,
-    color: Colors.primary,
-  },
 });

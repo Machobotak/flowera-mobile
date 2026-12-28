@@ -1,3 +1,4 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFonts } from 'expo-font';
 import { router, Stack, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -39,6 +40,8 @@ export default function RootLayout() {
   const rootNavigationKeyRef = useRef(rootNavigationState?.key);
   const pendingNotificationRef = useRef<NotificationTarget | null>(null);
   const [loaded, error] = useFonts({
+    // Ikon ikut dimuat di sini supaya HTML statis web sama dengan render pertama.
+    ...MaterialIcons.font,
     PlayfairDisplay_400Regular: require('@/assets/fonts/PlayfairDisplay_400Regular.ttf'),
     PlayfairDisplay_500Medium: require('@/assets/fonts/PlayfairDisplay_500Medium.ttf'),
     PlayfairDisplay_700Bold: require('@/assets/fonts/PlayfairDisplay_700Bold.ttf'),

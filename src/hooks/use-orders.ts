@@ -26,7 +26,8 @@ export interface OrdersResult {
   refresh(): void;
 }
 
-export function useOrders(): OrdersResult {
+/** `enabled` dimatikan saat belum login supaya API tidak dipanggil percuma. */
+export function useOrders(enabled: boolean): OrdersResult {
   const [state, setState] = useState<OrdersState>({
     reloadToken: -1,
     orders: [],
@@ -35,6 +36,8 @@ export function useOrders(): OrdersResult {
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
+
     const controller = new AbortController();
     let active = true;
 
@@ -59,7 +62,7 @@ export function useOrders(): OrdersResult {
       active = false;
       controller.abort();
     };
-  }, [reloadToken]);
+  }, [enabled, reloadToken]);
 
   const refresh = useCallback(() => {
     setReloadToken((token) => token + 1);

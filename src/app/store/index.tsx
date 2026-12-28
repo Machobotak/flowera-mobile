@@ -53,6 +53,15 @@ import { fetchStoreDetail, type StoreDetail } from '@/data/seller/store-api';
 import { formatDate, formatRupiah } from '@/utils/format';
 
 export default function SellerDashboardScreen(): React.JSX.Element {
+  return (
+    <SellerAccessGate title="Seller Center">
+      <SellerDashboard />
+    </SellerAccessGate>
+  );
+}
+
+/** Dipasang setelah akses penjual dipastikan, jadi API tidak dipanggil percuma. */
+function SellerDashboard(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const [store, setStore] = useState<StoreDetail | null>(null);
   const [orders, setOrders] = useState<SellerOrder[]>([]);
@@ -97,7 +106,7 @@ export default function SellerDashboardScreen(): React.JSX.Element {
   const recentOrders = orders.slice(0, 3);
 
   return (
-    <SellerAccessGate title="Seller Center">
+    <>
       <View style={styles.screen}>
         <SellerHeader
           title="Seller Center"
@@ -299,7 +308,7 @@ export default function SellerDashboardScreen(): React.JSX.Element {
           )}
         </ScrollView>
       </View>
-    </SellerAccessGate>
+    </>
   );
 }
 

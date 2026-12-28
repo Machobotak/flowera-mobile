@@ -54,13 +54,6 @@ const ProductCard = React.memo(function ProductCard({
           accessibilityLabel={imageAlt}
           transition={200}
         />
-        {/* Di web tombol ini muncul saat hover; di mobile selalu tampil. */}
-        <TouchableOpacity
-          style={styles.favoriteButton}
-          activeOpacity={0.7}
-          onPress={(e) => e.stopPropagation()}>
-          <MaterialIcons name="favorite" size={18} color={Colors.error} />
-        </TouchableOpacity>
       </View>
 
       {/* Detail */}
@@ -91,7 +84,9 @@ const ProductCard = React.memo(function ProductCard({
               size={12}
               color={Colors.outline}
             />
-            <Text style={styles.metaText} numberOfLines={1}>
+            <Text
+              style={[styles.metaText, styles.metaLocation]}
+              numberOfLines={1}>
               {location}
             </Text>
           </View>
@@ -118,14 +113,6 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
-  },
-  favoriteButton: {
-    position: 'absolute',
-    top: Spacing.two,
-    right: Spacing.two,
-    padding: Spacing.one,
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    borderRadius: Radius.full,
   },
   details: {
     padding: Spacing.two + 4,
@@ -171,7 +158,7 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.one,
     paddingTop: Spacing.one,
     marginTop: Spacing.half,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -181,7 +168,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    flexShrink: 1,
+    flex: 1,
+  },
+  metaLocation: {
+    flex: 1,
   },
   metaText: {
     fontFamily: Fonts.body,
