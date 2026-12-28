@@ -6,7 +6,7 @@
   "build": {
     "base": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://flowera-api.ayubi.my.id/api",
+        "EXPO_PUBLIC_API_URL": "https://flowera-api-production.up.railway.app/api",
         "EXPO_PUBLIC_REGIONAL_API_URL": "https://regions-api-m3so.vercel.app/api"
       }
     },

@@ -2,15 +2,23 @@
 
 # dependencies
 node_modules/
+vendor/
+.venv/
+__pycache__/
 
 # Expo
 .expo/
 dist/
+web-dist.zip
 web-build/
 expo-env.d.ts
 
-.env
-.perf-build/
+# Hasil build (APK diunggah ke GitHub Releases, bukan di-commit)
+build/
+.next/
+*.apk
+*.aab
+*.ipa
 
 # Native
 .kotlin/
@@ -25,6 +33,7 @@ expo-env.d.ts
 .metro-health-check*
 
 # debug
+*.log
 npm-debug.*
 yarn-debug.*
 yarn-error.*
@@ -34,7 +43,9 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+.env.production
 
 # typescript
 *.tsbuildinfo
@@ -44,4 +55,11 @@ example
 # generated native folders
 /ios
 /android
-.env
+
+# Firebase service account key (FCM V1) — rahasia, jangan di-commit.
+# google-services.json boleh di-commit (bukan rahasia) agar ikut ke EAS Build.
+*-firebase-adminsdk-*.json
+service-account*.json
+
+# Alat ukur performa lokal
+.perf-build/

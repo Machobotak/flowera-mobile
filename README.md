@@ -1,131 +1,113 @@
-# Welcome to your Expo app 👋
+# Flowera Mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Flowera adalah marketplace buket bunga untuk Android dan web. Pembeli sering ragu
+memesan bunga secara online karena tidak tahu hasil rangkaiannya. Di Flowera, penjual
+mengirim foto hasil rangkaian dulu, lalu pembeli menyetujui atau menolaknya dengan
+catatan sebelum buket dikirim.
 
-## Get started
+Aplikasi ini dipakai oleh pembeli buket, pemilik toko bunga, dan admin. Dibuat untuk
+mata kuliah Pemrograman Mobile, Universitas Muhammadiyah Malang.
 
-1. Install dependencies
+## Tampilan
+
+| Beranda | Detail produk | Checkout dan booking |
+|---|---|---|
+| ![Beranda](docs/screenshots/beranda.jpg) | ![Detail produk](docs/screenshots/produk.jpg) | ![Checkout](docs/screenshots/checkout.jpg) |
+
+| Pesanan pembeli | Pesanan masuk | Panel admin |
+|---|---|---|
+| ![Pesanan pembeli](docs/screenshots/pesanan.jpg) | ![Pesanan masuk](docs/screenshots/penjual.jpg) | ![Panel admin](docs/screenshots/admin.jpg) |
+
+Tangkapan layar memakai data contoh.
+
+## Tech Stack
+
+- **Aplikasi:** React Native 0.88, Expo SDK 58, Expo Router, TypeScript
+- **Backend:** REST API NestJS dan TypeORM (repositori terpisah)
+- **Database:** PostgreSQL di Supabase
+- **Pembayaran:** QRIS lewat Midtrans Sandbox
+- **Peta:** OpenStreetMap
+
+## Akun Demo
+
+| Peran | Email | Password |
+|---|---|---|
+| Pembeli | `pembeli.demo@flowera.id` | `12345678` |
+| Penjual | `penjual.demo@flowera.id` | `12345678` |
+| Admin | `admin.demo@flowera.id` | `12345678` |
+
+Beranda dan detail produk bisa dibuka tanpa login.
+
+## Fitur Utama
+
+1. **Autentikasi dan profil:** daftar, masuk, ubah password, serta foto profil dari kamera atau galeri.
+2. **Katalog:** pencarian, kategori, varian, dan add-on seperti kartu ucapan.
+3. **Keranjang dan checkout:** alamat lewat peta atau lokasi perangkat, serta ongkir per kurir.
+4. **Pembayaran QRIS:** kode QR bisa diunduh, dan status pembayarannya bisa dicek dari aplikasi.
+5. **Booking tanggal:** buket dipesan untuk tanggal acara, lengkap dengan jadwal mulai merangkai.
+6. **Persetujuan foto hasil:** pembeli menyetujui atau menolak foto dengan catatan.
+7. **Notifikasi status pesanan** untuk pembeli dan penjual di aplikasi Android.
+8. **Seller Center:** ringkasan penjualan, produk, varian, serta pesanan dengan filter status.
+9. **Panel admin:** pengguna, penjual, kategori, dan semua pesanan.
+
+## Cara Menjalankan Lokal
+
+Butuh Node.js versi LTS dan npm.
+
+1. Salin konfigurasi:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Pasang dependency:
 
    ```bash
    npm install
    ```
 
-2. Start the app
+3. Jalankan aplikasi:
 
    ```bash
-   npx expo start
+   npx expo start --go
    ```
 
-In the output, you'll find options to open the app in a
+   Pindai kode QR dengan Expo Go, atau tekan `w` untuk membuka versi web.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Data tidak perlu di-seed karena `.env.example` mengarah ke API publik Flowera. Untuk
+memakai backend sendiri, ubah `EXPO_PUBLIC_API_URL` di `.env`, lalu mulai ulang Metro
+dengan `npx expo start -c`.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Notifikasi status pesanan tidak berjalan di Expo Go Android maupun web.
 
-## Integrasi Flowera API (auth)
-URL API: https://github.com/AhmadFahmy021/flowera-api-mobile
+## Rilis APK
 
+Unduh `app.apk` versi terbaru di halaman
+[GitHub Releases](https://github.com/Machobotak/flowera-mobile/releases).
 
-Register & login app ini memakai backend NestJS `flowera-api` (repo terpisah).
-Tidak ada data auth palsu/mock di dalam app.
-
-### Menjalankan
-
-1. Jalankan backend Flowera API di port 3000.
-2. Atur base URL lewat `.env`:
-
-   ```bash
-   EXPO_PUBLIC_API_BASE_URL=http://localhost:3000
-   ```
-
-   - Android emulator: `http://10.0.2.2:3000` (localhost emulator ≠ localhost host)
-   - Perangkat fisik: `http://<IP-LAN-komputer>:3000`
-3. Untuk **web**, backend hanya mengizinkan CORS dari `http://localhost:3001`
-   (`flowera-api/src/main.ts`), jadi jalankan:
-
-   ```bash
-   npx expo start --web --port 3001
-   ```
-
-### Endpoint yang dipakai
-
-| Aksi     | Endpoint                 | Body                                          | Response ringkas                              |
-| -------- | ------------------------ | --------------------------------------------- | --------------------------------------------- |
-| Register | `POST /api/auth/register` | `name`, `phone_number`, `email`, `password`  | `201 { status, message, accessToken, refreshToken }` |
-| Login    | `POST /api/auth/login`    | `email`, `password`                           | `200 { status, message, accessToken, refreshToken }` |
-| Profil   | `GET /api/auth/me`        | — (cookie)                                    | `200 { id, name, email, avatar, roles }`      |
-| Logout   | `POST /api/auth/logout`   | — (cookie)                                    | `200 { message }`                             |
-
-- Base URL + header auth terpusat di `src/data/api/client.ts` (axios); endpoint
-  dan pemetaan response → model UI ada di `src/data/api/auth-api.ts`.
-- Pesan error backend (`{ message, statusCode }`) dipetakan ke teks ramah user
-  di `src/data/api/errors.ts`; detail teknis hanya masuk console.
-- Session (accessToken + refreshToken + profil) disimpan lewat
-  `expo-secure-store` di `src/auth/session-storage.ts`; password tidak pernah
-  disimpan.
-- Register sukses → redirect ke `/login` (sesi otomatis dari backend langsung
-  dibuang lewat `/auth/logout`).
-
-### Catatan: `POST /api/auth/refresh` bermasalah di backend
-
-Saat integrasi ini diuji, `POST /api/auth/refresh` **selalu** membalas
-`403 {"message":"Refresh token tidak valid"}` walaupun refresh token yang
-dikirim identik dengan cookie hasil login dan cocok dengan hash di database
-(`bcrypt.compare` = `true`). Artinya token diterima (bukan 401), tetapi
-perbandingan di handler `AuthService.refreshToken` gagal. Karena itu app tidak
-memasang auto-refresh: access token berlaku 15 menit, setelah itu user diminta
-login ulang. Perbaikannya ada di repo `flowera-api`, bukan di sini.
-
-## Kamera foto profil
-
-Setelah login, tab **Profile** menampilkan tombol **Ambil Foto / Ganti Foto**.
-Guest hanya melihat tombol **Masuk / Daftar**; tombol kamera dan badge avatar
-sengaja disembunyikan sampai sesi aktif.
-
-1. Modal kamera meminta izin akses kamera dulu (`expo-camera`).
-2. Setelah foto dijepret, pilih **Simpan Foto**:
-   - file disalin ke `Paths.document/profile-photos` (`expo-file-system`)
-     sehingga tetap ada setelah app ditutup;
-   - salinan dimasukkan ke galeri perangkat (`expo-media-library`,
-     best-effort — kalau izin galeri ditolak, foto tetap tersimpan di app).
-3. Foto disimpan per akun (`photo-<userId>-<timestamp>.jpg`) dan hanya
-   ditampilkan untuk user yang membuatnya; avatar dari `GET /auth/me` hanya
-   fallback.
-
-Di **web** tidak ada file system native/galeri, jadi foto hanya bertahan
-selama sesi (lihat `src/profile/photo-storage.web.ts`). Izin dan pesan
-kamera/galeri diatur lewat plugin `expo-camera` dan `expo-media-library` di
-`app.json`; mengubahnya membutuhkan rebuild dev client / prebuild.
-
-## Get a fresh project
-
-When you're ready, run:
+Untuk membuat berkas rilis sendiri:
 
 ```bash
-npm run reset-project
+npx eas-cli@latest build -p android --profile preview
+npx expo export --platform web
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Perintah pertama menghasilkan APK. Perintah kedua menghasilkan folder `dist/` untuk
+`web-dist.zip`.
 
-### Other setup steps
+## Video Marketing
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- Instagram: menyusul
 
-## Learn more
+<details>
+<summary>Catatan pengembang</summary>
 
-To learn more about developing your project with Expo, look at the following resources:
+- Akses API terpusat di `src/data/api/client.ts`. Access token berlaku 15 menit dan
+  diperpanjang otomatis lewat `POST /auth/refresh`.
+- Aturan booking berasal dari server (`checkout-preview`). Tanggal paling cepat adalah
+  hari ini ditambah lama kirim kurir dan waktu merangkai.
+- Notifikasi pesanan: `src/notifications/`. Kunci service account Firebase diunggah
+  lewat `npx eas-cli@latest credentials` dan **tidak boleh** di-commit.
+- Di web, foto profil hasil kamera hanya bertahan selama sesi.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+</details>
