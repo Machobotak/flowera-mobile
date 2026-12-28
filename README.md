@@ -108,6 +108,8 @@ Perintah pertama menghasilkan APK. Perintah kedua menghasilkan folder `dist/` un
   hari ini ditambah lama kirim kurir dan waktu merangkai.
 - Notifikasi pesanan: `src/notifications/`. Kunci service account Firebase diunggah
   lewat `npx eas-cli@latest credentials` dan **tidak boleh** di-commit.
+- `google-services.json` tidak disimpan di repo. Untuk build Android, unduh dari Firebase
+  Console (aplikasi `com.flowera.mobile`) dan taruh di folder utama proyek.
 - Di web, foto profil hasil kamera hanya bertahan selama sesi.
 
 </details>

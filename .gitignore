@@ -63,3 +63,6 @@ service-account*.json
 
 # Alat ukur performa lokal
 .perf-build/
+
+# Konfigurasi Firebase; tetap ikut ke EAS lewat .easignore
+google-services.json
