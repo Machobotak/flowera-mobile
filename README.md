@@ -93,7 +93,8 @@ npx expo export --platform web
 ```
 
 Perintah pertama menghasilkan APK. Perintah kedua menghasilkan folder `dist/` untuk
-`web-dist.zip`.
+`web-dist.zip`. Untuk menerbitkan keduanya sekaligus, jalankan workflow **Rilis** di tab
+Actions dengan tautan APK dari EAS.
 
 ## Video Marketing
 
