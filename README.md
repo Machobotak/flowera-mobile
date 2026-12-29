@@ -98,7 +98,7 @@ Actions dengan tautan APK dari EAS.
 
 ## Video Marketing
 
-- Instagram: menyusul
+- Instagram: <https://www.instagram.com/p/DhHvO0fBH3C/>
 
 <details>
 <summary>Catatan pengembang</summary>
