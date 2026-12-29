@@ -23,7 +23,7 @@ Tangkapan layar memakai data contoh.
 ## Tech Stack
 
 - **Aplikasi:** React Native 0.88, Expo SDK 58, Expo Router, TypeScript
-- **Backend:** REST API NestJS dan TypeORM (repositori terpisah)
+- **Backend:** REST API NestJS dan TypeORM ([flowera-api-mobile](https://github.com/AhmadFahmy021/flowera-api-mobile))
 - **Database:** PostgreSQL di Supabase
 - **Pembayaran:** QRIS lewat Midtrans Sandbox
 - **Peta:** OpenStreetMap
